@@ -93,7 +93,7 @@ public enum ECADManufacturing {
             func output() -> [String] {
                 let defs = apertures.sorted { $0.value < $1.value }.map { "%ADD\($0.value)C,\($0.key)*%" }
                 let polarity = function.hasPrefix("Soldermask") ? "%TF.FilePolarity,Negative*%" : "%TF.FilePolarity,Positive*%"
-                return ["G04 PlatformSim*","%TF.FileFunction,\(function)*%",polarity,"%FSLAX46Y46*%","%MOMM*%","%LPD*%"] + defs + ["G01*"] + commands + ["M02*"]
+                return ["G04 CircuitMaker*","%TF.FileFunction,\(function)*%",polarity,"%FSLAX46Y46*%","%MOMM*%","%LPD*%"] + defs + ["G01*"] + commands + ["M02*"]
             }
         }
         func stroke(_ points: [ECADPoint], width: Double, into g: inout Gerber) {
@@ -176,7 +176,7 @@ public enum ECADManufacturing {
         }
         files["Placement.csv"] = Data(csvLines(placements).utf8)
         files["README.txt"] = Data("""
-        PlatformSim ECAD manufacturing output
+        CircuitMaker ECAD manufacturing output
         Units: millimeters. Origin: document origin. Gerber and drill Y coordinates are inverted from the editor.
         Masks use 0.05 mm expansion. Vias are tented. Pad drills are plated; mechanical holes are nonplated.
         Copper pours use the editor's conservative raster preview and approximate thermal relief.

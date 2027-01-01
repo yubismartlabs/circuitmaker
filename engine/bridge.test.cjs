@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({});
-vm.runInContext(fs.readFileSync('Sources/PlatformSim/Resources/avr-bridge.js', 'utf8'), context);
+vm.runInContext(fs.readFileSync('Sources/CircuitMaker/Resources/avr-bridge.js', 'utf8'), context);
 const bridge = context.AVRBridge;
 const part = (id, kind, value = 0) => ({ id, kind, value, pressed: false, inverted: false, x: 0, y: 0 });
 const wire = (from, to) => ({ id: from + to, from, to, color: 'orange' });

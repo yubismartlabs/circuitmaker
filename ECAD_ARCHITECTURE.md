@@ -1,17 +1,17 @@
 # ECAD architecture
 
-PlatformSim remains a macOS 14 Swift package. The existing workspace, simulator, PCB editor and project format remain available.
+CircuitMaker remains a macOS 14 Swift package. The existing workspace, simulator, PCB editor and project format remain available.
 
 ## Modules
 
 - `Sources/ECADCore/ECADModels.swift` contains versioned, Codable document types for symbols, physical footprints, 3D asset references, supplier snapshots, sheet hierarchy, connectivity, placement and routing.
 - `Sources/ECADCore/ECADProjectStore.swift` contains validation, hierarchical net resolution, airwire generation, undo and redo, and the main-actor observable store.
 - `Sources/ECADCore/ECADRouting.swift`, `ECADBoardChecks.swift`, `ECADBoardGeometry.swift` and `ECADAutorouter.swift` own interactive routing, DRC/pour fills, copper geometry/connectivity and the grid autorouter.
-- `Sources/PlatformSim/ECADComponentAdapter.swift` converts imported KiCad/SnapEDA definitions into independent ECAD instances. The current component library and circuit document are unchanged.
-- `Sources/PlatformSim/ECADDesignRulesEditor.swift` edits board defaults and net classes; `ECADBoardPreview.swift` and `ECADBoardScene.swift` provide the 3D/manufacturing window.
-- `Sources/ECADManufacturing` serializes Gerber, drill, BOM and placement output. `Tests/ECADCoreTests` covers the core model, rules, routing, autorouter, annotations and sync; `Tests/PlatformSimTests` covers the adapter, canvas geometry, PCB session, shell workflow models and sync lifecycle.
+- `Sources/CircuitMaker/ECADComponentAdapter.swift` converts imported KiCad/SnapEDA definitions into independent ECAD instances. The current component library and circuit document are unchanged.
+- `Sources/CircuitMaker/ECADDesignRulesEditor.swift` edits board defaults and net classes; `ECADBoardPreview.swift` and `ECADBoardScene.swift` provide the 3D/manufacturing window.
+- `Sources/ECADManufacturing` serializes Gerber, drill, BOM and placement output. `Tests/ECADCoreTests` covers the core model, rules, routing, autorouter, annotations and sync; `Tests/CircuitMakerTests` covers the adapter, canvas geometry, PCB session, shell workflow models and sync lifecycle.
 
-The schematic, PCB, 3D and library workspaces live in `Sources/PlatformSim`, alongside the shell (`AppShellView`, `ContextRibbon`, `SidebarViews`, `SyncReviewSheet`). PCB geometry, routing, clearance checks, net rules, the autorouter and pour previews live in `Sources/ECADCore`; `ECADSync.swift` implements the schematic → PCB baseline, diff and apply engine.
+The schematic, PCB, 3D and library workspaces live in `Sources/CircuitMaker`, alongside the shell (`AppShellView`, `ContextRibbon`, `SidebarViews`, `SyncReviewSheet`). PCB geometry, routing, clearance checks, net rules, the autorouter and pour previews live in `Sources/ECADCore`; `ECADSync.swift` implements the schematic → PCB baseline, diff and apply engine.
 
 ## Connectivity
 
@@ -25,7 +25,7 @@ Call `store.select(.component(id), from: .schematic)` or select a net or pin fro
 
 ## Boundaries
 
-Supplier information is stored as a timestamped snapshot. Live distributor requests and credential management are future work. The 3D asset reference records file paths and transforms; rendering and STEP conversion are future work. The adapter supports common KiCad pad shapes and vector graphics and rejects unsupported pad shapes. The ECAD document is saved alongside the existing project in `.platformsim/ecad.json`.
+Supplier information is stored as a timestamped snapshot. Live distributor requests and credential management are future work. The 3D asset reference records file paths and transforms; rendering and STEP conversion are future work. The adapter supports common KiCad pad shapes and vector graphics and rejects unsupported pad shapes. The ECAD document is saved alongside the existing project in `.circuitmaker/ecad.json`.
 
 ## Phase 2 schematic editor
 
@@ -53,7 +53,7 @@ ports and bus entries.
 - Electrical rules flag floating inputs, duplicate designators, multiple
   outputs and wired no-connect pins. Click an issue to focus its pin.
 
-The schematic is saved in .platformsim/ecad.json alongside the existing
+The schematic is saved in .circuitmaker/ecad.json alongside the existing
 sketch metadata. Opening an older project initializes it from the circuit
 connectivity. Place > Import Current Circuit replaces the ECAD schematic
 with the current circuit after confirmation. Subsequent edits in the ECAD

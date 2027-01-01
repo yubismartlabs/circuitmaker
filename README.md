@@ -1,4 +1,4 @@
-# PlatformSim
+# CircuitMaker
 
 A native macOS Arduino workspace and educational circuit simulator. The app
 targets macOS 14 and runs Uno firmware through AVR8js inside JavaScriptCore.
@@ -18,7 +18,7 @@ hierarchical design browser, a selection inspector and an output panel.
 Install Xcode or its command line tools, then run
 
 ```sh
-swift run PlatformSim
+swift run CircuitMaker
 ```
 
 SwiftPM resolves CodeEditSourceEditor and CodeEditLanguages from GitHub on the
@@ -26,7 +26,7 @@ first build. To build without fetching those packages, use the included AppKit
 editor instead.
 
 ```sh
-PLATFORMSIM_APPKIT_EDITOR=1 swift run PlatformSim
+CIRCUITMAKER_APPKIT_EDITOR=1 swift run CircuitMaker
 ```
 
 The AVR JavaScript bundle is checked in. To change the bridge, install Node.js
@@ -41,7 +41,7 @@ alongside changes to the TypeScript source.
 3. Select Run to compile and execute the sketch. Use Wire to connect pins,
    Select to move parts, and Interact to press buttons.
 4. Save to create an ordinary Arduino sketch folder. Circuit metadata lives
-   in `.platformsim/circuit.json`.
+   in `.circuitmaker/circuit.json`.
 
 ## Workspaces and navigation
 
@@ -109,18 +109,18 @@ in Settings.
 
 ```sh
 node --test engine/bridge.test.cjs
-PLATFORMSIM_APPKIT_EDITOR=1 swift test
+CIRCUITMAKER_APPKIT_EDITOR=1 swift test
 ```
 
 The Swift test command verifies the dependency-free editor configuration.
-Omit `PLATFORMSIM_APPKIT_EDITOR=1` if the CodeEdit packages are resolved. The
+Omit `CIRCUITMAKER_APPKIT_EDITOR=1` if the CodeEdit packages are resolved. The
 suites cover ECAD models, rules, DRC, sync, the shell workflow models and the
 ECAD editors.
 
 ## Packaging
 
 Run `bash scripts/package-app.sh` to produce a universal app under
-`dist/PlatformSim.app`. The default signature is ad hoc. Set
+`dist/CircuitMaker.app`. The default signature is ad hoc. Set
 `SIGNING_IDENTITY` to a Developer ID identity for a distribution build.
 Before distributing, collect the resolved dependency licenses, verify
 the universal build on both architectures, and notarize the signed app

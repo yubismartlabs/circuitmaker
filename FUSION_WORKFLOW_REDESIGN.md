@@ -1,7 +1,7 @@
-# PlatformSim Fusion-Style Workflow Redesign
+# CircuitMaker Fusion-Style Workflow Redesign
 
-This document is the implementation plan for reshaping PlatformSim's UI and workflow around
-Autodesk Fusion Electronics conventions while keeping PlatformSim's native macOS architecture
+This document is the implementation plan for reshaping CircuitMaker's UI and workflow around
+Autodesk Fusion Electronics conventions while keeping CircuitMaker's native macOS architecture
 (SwiftUI + AppKit), ECAD engine, firmware toolchain, breadboard simulation, component library,
 and manufacturing pipeline intact.
 
@@ -194,24 +194,24 @@ New pure engine in `ECADCore/ECADSync.swift`:
 - `Sources/ECADCore/ECADProjectStore.swift` — validation for new object types.
 - `Sources/ECADCore/ECADRouting.swift`, `ECADBoardChecks.swift` — keepout issue kind and DRC.
 - `Sources/ECADCore/ECADSync.swift` — synchronization baseline, diff, apply.
-- `Sources/PlatformSim/WorkspaceState.swift` — workspace/document kinds, shell document tabs,
+- `Sources/CircuitMaker/WorkspaceState.swift` — workspace/document kinds, shell document tabs,
   ribbon/browser expansion persistence.
-- `Sources/PlatformSim/Workspace.swift` — sync baseline/lifecycle, waveform history, simulation
+- `Sources/CircuitMaker/Workspace.swift` — sync baseline/lifecycle, waveform history, simulation
   probe, sheet rename, source-file selection, library document helpers.
-- `Sources/PlatformSim/AppShellView.swift` — new top chrome, document tabs, ribbon host,
+- `Sources/CircuitMaker/AppShellView.swift` — new top chrome, document tabs, ribbon host,
   panels, status bar.
-- `Sources/PlatformSim/ContextRibbon.swift` — per-workspace contextual ribbon groups.
-- `Sources/PlatformSim/SidebarViews.swift` — replaced by `DesignBrowserView` tree.
-- `Sources/PlatformSim/LibraryWorkspaceView.swift` — library document workspace.
-- `Sources/PlatformSim/SyncReviewSheet.swift` — sync review UI.
-- `Sources/PlatformSim/ECADSchematicCanvas.swift`, `ECADActions.swift`,
+- `Sources/CircuitMaker/ContextRibbon.swift` — per-workspace contextual ribbon groups.
+- `Sources/CircuitMaker/SidebarViews.swift` — replaced by `DesignBrowserView` tree.
+- `Sources/CircuitMaker/LibraryWorkspaceView.swift` — library document workspace.
+- `Sources/CircuitMaker/SyncReviewSheet.swift` — sync review UI.
+- `Sources/CircuitMaker/ECADSchematicCanvas.swift`, `ECADActions.swift`,
   `ECADSchematicWindow.swift` — junction/ground/text tools, text rendering, inspector, annotate.
-- `Sources/PlatformSim/ECADPCBSession.swift`, `ECADPCBView.swift`, `ECADPCBWindow.swift` —
+- `Sources/CircuitMaker/ECADPCBSession.swift`, `ECADPCBView.swift`, `ECADPCBWindow.swift` —
   via/keepout/dimension tools, selection, inspector, DRC shortcut.
-- `Sources/PlatformSim/ECADBoardPreview.swift` — 3D camera modes, zoom, section view.
-- `Sources/PlatformSim/DesignWorkspace.swift`, `BottomPanel.swift` — remove duplicated context
+- `Sources/CircuitMaker/ECADBoardPreview.swift` — 3D camera modes, zoom, section view.
+- `Sources/CircuitMaker/DesignWorkspace.swift`, `BottomPanel.swift` — remove duplicated context
   bars in integrated workspaces, probe overlay, waveforms panel, new bottom tab.
-- `Sources/PlatformSim/CommandPalette.swift`, `PlatformSimApp.swift` — new commands/menus.
+- `Sources/CircuitMaker/CommandPalette.swift`, `CircuitMakerApp.swift` — new commands/menus.
 - Tests — updated shell tests; new sync, keepout, shell document-tab and annotate tests.
 
 ## 10. Migration & Rollout
@@ -221,5 +221,5 @@ New pure engine in `ECADCore/ECADSync.swift`:
 3. Browser + ribbon + library workspace + simulation wave/probe.
 4. Schematic and PCB new tools + 3D camera/section commands.
 5. Sync review workflow wired into PCB workspace and menus.
-6. Tests and verification: `PLATFORMSIM_APPKIT_EDITOR=1 swift test`,
-   `PLATFORMSIM_APPKIT_EDITOR=1 swift build`, `node --test engine/bridge.test.cjs`.
+6. Tests and verification: `CIRCUITMAKER_APPKIT_EDITOR=1 swift test`,
+   `CIRCUITMAKER_APPKIT_EDITOR=1 swift build`, `node --test engine/bridge.test.cjs`.

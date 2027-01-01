@@ -22,7 +22,7 @@ Select an ngspice executable in Settings to enable DC operating points.
 Models are restricted to device statements and selected directives.
 Coupling is approximate and updated at the simulation frame rate.
 
-Published versions are immutable. Export or import a .platformsimcomponent
+Published versions are immutable. Export or import a .circuitmakercomponent
 package from the local library. Projects store the package ID, version,
 and content hash and request missing packages when opened.
 
@@ -93,7 +93,7 @@ viewer before ordering.
 ## ECAD schematic and PCB editors
 
 Schematic, PCB Layout, 3D PCB and Simulation are workspaces in the main window
-backed by `.platformsim/ecad.json`. Schematic and PCB can optionally be
+backed by `.circuitmaker/ecad.json`. Schematic and PCB can optionally be
 detached into dedicated windows from the ribbon or Workspace menu. All views
 share the ECAD document, selection and cross-probing.
 

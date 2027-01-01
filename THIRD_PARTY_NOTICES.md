@@ -1,6 +1,6 @@
 # Third-party notices
 
-PlatformSim includes AVR8js, copyright 2019–2025 Uri Shaked, under the MIT license.
+CircuitMaker includes AVR8js, copyright 2019–2025 Uri Shaked, under the MIT license.
 The bundled JavaScript is generated from the pinned npm dependency. Its license
 is included below.
 
@@ -46,6 +46,6 @@ https://github.com/KiCad/kicad-symbols/blob/master/MCU_Module.lib
 
 The KiCad libraries use CC BY-SA 4.0 with the KiCad library exception.
 The license and exception are included in
-Sources/PlatformSim/Resources/KiCad-Library-License.md.
+Sources/CircuitMaker/Resources/KiCad-Library-License.md.
 Additional illustrative fabrication artwork is derived from the bundled
 footprint and is distributed under the same license.

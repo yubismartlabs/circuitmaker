@@ -6,10 +6,10 @@ cd "$(dirname "$0")/.."
 # with npm ci and npm run build when changing engine/bridge.ts.
 swift build -c release --arch arm64 --arch x86_64 -Xlinker -rpath -Xlinker @executable_path/../Frameworks
 build_dir="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
-app_dir="$PWD/dist/PlatformSim.app"
+app_dir="$PWD/dist/CircuitMaker.app"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources" "$app_dir/Contents/Frameworks"
-cp "$build_dir/PlatformSim" "$app_dir/Contents/MacOS/PlatformSim"
-ditto "$build_dir/PlatformSim_PlatformSim.bundle" "$app_dir/Contents/Resources/PlatformSim_PlatformSim.bundle"
+cp "$build_dir/CircuitMaker" "$app_dir/Contents/MacOS/CircuitMaker"
+ditto "$build_dir/CircuitMaker_CircuitMaker.bundle" "$app_dir/Contents/Resources/CircuitMaker_CircuitMaker.bundle"
 if [ -d "$build_dir/PackageFrameworks" ]; then
     ditto "$build_dir/PackageFrameworks" "$app_dir/Contents/Frameworks"
 fi
@@ -18,9 +18,9 @@ cat > "$app_dir/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>PlatformSim</string>
-<key>CFBundleIdentifier</key><string>app.platformsim.mac</string>
-<key>CFBundleName</key><string>PlatformSim</string>
+<key>CFBundleExecutable</key><string>CircuitMaker</string>
+<key>CFBundleIdentifier</key><string>app.circuitmaker.mac</string>
+<key>CFBundleName</key><string>CircuitMaker</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
@@ -28,8 +28,8 @@ cat > "$app_dir/Contents/Info.plist" <<'EOF'
 <key>NSHighResolutionCapable</key><true/>
 <key>UTExportedTypeDeclarations</key>
 <array><dict>
-<key>UTTypeIdentifier</key><string>app.platformsim.component</string>
-<key>UTTypeDescription</key><string>PlatformSim Component</string>
+<key>UTTypeIdentifier</key><string>app.circuitmaker.component</string>
+<key>UTTypeDescription</key><string>CircuitMaker Component</string>
 <key>UTTypeConformsTo</key><array><string>public.data</string></array>
 </dict></array>
 </dict></plist>

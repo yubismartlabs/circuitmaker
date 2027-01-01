@@ -158,7 +158,7 @@ final class ECADBoardChecksTests: XCTestCase {
         d.placements = [a.id: .init(position: .init(x: 10, y: 10)),
                         b.id: .init(position: .init(x: 11, y: 10))]
 
-        var issues = ECADBoardChecks.check(try ECADResolver.resolve(d))
+        let issues = ECADBoardChecks.check(try ECADResolver.resolve(d))
         var holes = issues.filter { $0.kind == .holeSpacing }
         XCTAssertEqual(holes.count, 1)
         let close = holes[0]
@@ -324,7 +324,7 @@ final class ECADBoardChecksTests: XCTestCase {
         XCTAssertEqual(result.routed, 1, "\(result.failures)")
         XCTAssertTrue(result.failures.isEmpty, "\(result.failures)")
         XCTAssertGreaterThanOrEqual(result.addedVias, 1)
-        var resolved = try ECADResolver.resolve(result.document)
+        let resolved = try ECADResolver.resolve(result.document)
         XCTAssertTrue(resolved.airwires.isEmpty)
         let issues = ECADBoardChecks.check(resolved)
         XCTAssertTrue(issues.isEmpty, "\(issues.map(\.message))")
