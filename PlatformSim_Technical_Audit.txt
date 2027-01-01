@@ -1,0 +1,1115 @@
+PLATFORMSIM — READ-ONLY TECHNICAL AUDIT
+Date: 2026-12-29
+Scope: Complete hand-written source, tests, build configuration, scripts, documentation,
+notices, and resources in the PlatformSim repository.
+
+================================================================================
+SCOPE AND OVERALL VERDICT
+================================================================================
+
+Inspected: 47 Swift source files across ECADCore, ECADManufacturing, and
+PlatformSim; 14 Swift test files; engine/bridge.ts, its checked-in JavaScript
+bundle, and the Node tests; plus Package.swift, package.json, packaging script,
+documentation, notices, and bundled resources.
+
+No files were created, modified, deleted, or committed during the audit itself.
+The repository has no commits and the existing files remain untracked. This was
+a static source/test audit; the GUI was not operated interactively and generated
+fabrication files were not inspected in an external CAM viewer.
+
+Last recorded verification baseline, unchanged since Phase 7:
+  - PLATFORMSIM_APPKIT_EDITOR=1 swift test: 61 Swift tests passing
+    (39 ECADCoreTests, 22 PlatformSimTests)
+  - node --test engine/bridge.test.cjs: 11 tests passing
+  - PLATFORMSIM_APPKIT_EDITOR=1 swift build: passing
+  - PLATFORMSIM_APPKIT_EDITOR=1 bash scripts/package-app.sh: builds universal
+    dist/PlatformSim.app (x86_64 + arm64), ad-hoc signed
+
+Overall verdict:
+PlatformSim is a genuine, unusually broad native prototype with a working
+vertical slice from schematic capture through PCB editing, checks, fabrication
+export, 3D preview, and firmware simulation. It is not yet a professional or
+fabrication-signoff EDA system. The main constraints are not cosmetic: they are
+the dual project model, approximate geometry and pours, conservative routing
+algorithms, non-incremental whole-document computation, incomplete
+manufacturing/DRC coverage, and prototype-grade persistence, library
+management, and interoperability.
+
+The correct transformation strategy is to preserve the native macOS shell and
+existing domain/test assets, then invest in a canonical data model, exact
+geometry/rules kernel, incremental computation, and standards-compliant
+manufacturing/library layers rather than incrementally stretching the current
+approximations.
+
+================================================================================
+1. TECHNOLOGY STACK
+================================================================================
+
+Layer                 Current implementation
+--------------------  --------------------------------------------------------
+Language/build        Swift tools 5.9, Swift Package Manager, macOS 14 minimum
+UI                    SwiftUI application shell with AppKit NSView custom
+                      canvases, AppKit dialogs/panels, Observation/Combine
+2D rendering          CoreGraphics/AppKit custom drawing in schematic and PCB
+                      canvases
+3D rendering          SceneKit with ModelIO/SceneKit.ModelIO for asset loading
+                      and USDZ/OBJ export
+Core frameworks       Foundation, JavaScriptCore, CryptoKit, zlib via system
+                      module CZlib, AVFoundation, UniformTypeIdentifiers
+Targets               ECADCore, ECADManufacturing, executable PlatformSim,
+                      system library CZlib, test targets ECADCoreTests and
+                      PlatformSimTests
+Optional editor       CodeEditSourceEditor 0.14.0 and CodeEditLanguages 0.1.0+,
+dependency            fetched from GitHub unless PLATFORMSIM_APPKIT_EDITOR=1
+                      disables them and selects the built-in AppKit editor
+Firmware simulation   avr8js 0.21.1 bundled by esbuild 0.25.12 from TypeScript
+                      into checked-in Sources/PlatformSim/Resources/avr-bridge.js
+                      (3,091 lines, ~111 KB); executed in JavaScriptCore inside a
+                      disposable child process
+External tools        Optional/user-installed arduino-cli toolchain with pinned
+                      AVR core; optional ngspice executable for DC operating points
+Packaging             scripts/package-app.sh; ad-hoc signing by default, optional
+                      SIGNING_IDENTITY; notarization left to the operator
+
+This is a coherent, dependency-light native stack for a macOS product. The
+optional CodeEdit dependency and network-fetched toolchain are build/distribution
+considerations, not architectural blockers.
+
+================================================================================
+2. ARCHITECTURE AND MODULE BREAKDOWN
+================================================================================
+
+Targets and responsibilities
+----------------------------
+
+ECADCore
+  Files/main types: ECADModels.swift, ECADProjectStore.swift,
+  ECADBoardGeometry.swift, ECADGraphicGeometry.swift, ECADRouting.swift,
+  ECADAutorouter.swift, ECADBoardChecks.swift, ECADERC.swift.
+  Responsibility: Codable document model, validation, hierarchical net
+  resolution, airwires, snapshot undo/redo, geometry, ERC, interactive router,
+  autorouter, pours, DRC, net-class rule resolution.
+  Assessment: Clean UI-independent core boundary with useful tests, but
+  currently one monolithic module combining domain model, algorithms, and
+  stateful store.
+
+ECADManufacturing
+  Files: ECADManufacturing.swift.
+  Responsibility: BOM CSV/JSON, Gerber, Excellon, placement CSV, fabrication
+  README generation.
+  Assessment: Sensible separate target; currently output-string/geometry
+  generation without a first-class fabrication model.
+
+PlatformSim
+  Files: 38 Swift files including Workspace.swift, PlatformSimApp.swift,
+  ECADSchematicWindow.swift, ECADPCBWindow.swift, ECADBoardPreview.swift,
+  Simulation.swift, SimulationHost.swift, SpiceWorker.swift, legacy circuit/PCB
+  views, and component builder.
+  Responsibility: App shell, persistence/toolchain orchestration, legacy
+  schematic/breadboard/PCB editors, ECAD editors and inspectors, simulation
+  host, component library UI, 3D/manufacturing window.
+  Assessment: Functional native shell with many editor-specific state classes;
+  UI and orchestration are tightly coupled around Workspace.
+
+Engine
+  Files: engine/bridge.ts, engine/bridge.test.cjs.
+  Responsibility: AVR8js CPU/peripherals, resistive DC network, I2C/SPI/custom
+  behavior events, UART, ADC, PWM, SPICE bindings.
+  Assessment: Well-isolated behind a process boundary; simulation semantics are
+  intentionally narrow.
+
+Tests
+  8 ECADCoreTests files, 7 PlatformSimTests files, 11 Node tests.
+  Coverage: Domain geometry/rules/routing/checks/manufacturing, import/validation,
+  canvas geometry, PCB session, Intel HEX, simulation bridge.
+  Assessment: Strong core coverage for a prototype; almost no UI, 3D, visual,
+  external-format, or scale validation.
+
+Architectural data flow
+-----------------------
+
+PlatformSim currently contains two parallel design systems:
+
+1. Legacy system
+   - Workspace.circuit contains Circuit with an embedded legacy PCBLayout.
+   - Breadboard, legacy schematic, legacy PCB workspace, component builder, and
+     SimulationWorker operate on this model.
+   - Persisted as .platformsim/circuit.json.
+   - Firmware compilation and simulation are tied to this legacy circuit.
+
+2. ECAD system
+   - Workspace.ecad is an ECADProjectStore holding ECADDocument and derived
+     snapshots.
+   - ECAD schematic, ECAD PCB, DRC/pours, 3D preview, and ECAD manufacturing
+     operate on this model.
+   - Persisted separately as .platformsim/ecad.json.
+   - Import paths via ECADCatalog and ECADComponentAdapter copy legacy
+     definitions or imported KiCad/SnapEDA definitions into independent ECAD
+     components.
+
+After import, the two systems are independent. "Import Current Circuit" replaces
+ECAD content; changes in ECAD do not flow back to the legacy circuit or
+simulator. This is the single largest architectural issue: it splits libraries,
+connectivity, design intent, and verification across two models and prevents the
+ECAD schematic/PCB from being the true source of truth for simulation.
+
+Store and computation model
+---------------------------
+
+ECADProjectStore is a main-actor observable store with snapshot undo/redo.
+ECADResolver.resolve(_:) validates the full document, constructs connectivity and
+hierarchy, resolves nets, and computes airwires. This resolver runs for every
+document update and snapshot change. That is simple and correct for small
+boards, but O(n^2) pair checks, full-document equality comparisons, and full
+re-resolution do not scale to professional board sizes. Async fills, DRC, and
+autorouting use detached tasks with generation tokens to reject stale results,
+which is a reasonable start but adds complexity and still relies on
+whole-document copies.
+
+Architectural strengths:
+  - Clear separation of ECADCore from UI.
+  - Codable value types and deterministic-ID-friendly UUIDs.
+  - Snapshot-based undo.
+  - Isolated simulation process.
+  - Multi-target SwiftPM structure.
+  - Substantial unit tests.
+
+Architectural weaknesses:
+  - Two sources of truth.
+  - Embedded component definitions instead of canonical library references.
+  - No incremental engine.
+  - No command/transaction model shared by UI and headless tools.
+  - No project/package version migration framework.
+  - No headless CLI/service target.
+  - UI session logic and geometry helpers live outside ECADCore.
+
+================================================================================
+3. SCHEMATIC EDITOR
+================================================================================
+
+Verified working functionality
+(ECADSchematicCanvas.swift, ECADSchematicWindow.swift, ECADERC.swift,
+ECADProjectStore.swift)
+
+  - Native AppKit vector canvas with zoom, pan, fit/focus, grid snapping, and
+    selection.
+  - Multi-sheet hierarchy with sheets, hierarchical ports/sheet entries, and
+    global power connectivity.
+  - Symbols with pins, wires, junctions, labels, buses, and bus entries.
+  - Components: placement, move, rotate, duplicate, delete, edit
+    designator/value/properties.
+  - Wire creation and junction splitting/attachment logic with tested geometry.
+  - Cross-probing between schematic selection/pins and the PCB editor.
+  - ERC reporting for duplicate designators, floating inputs, multiple driven
+    outputs, wired no-connects, and model-related warnings. Issues can identify
+    pins for underline/highlight.
+  - Bus signals resolve individually in the tested case (for example,
+    SPI[0..1] signals).
+
+Limitations and missing capabilities
+
+  - Editing depth is narrow: single selection, no marquee/multi-select, no
+    copy/paste/group operations, and modal prompts for naming/editing rather
+    than a complete property/annotation workflow.
+  - No automatic annotation/re-annotation, bulk designator management,
+    multi-unit/gate parts, pin swapping, alternate pin functions, or
+    De Morgan/alternate symbol bodies.
+  - Buses are essentially named connectivity constructs; there is no full bus
+    topology model, harness/bundle support, or iterator/bus-ripper editing.
+  - No true reusable multi-instance hierarchical sheets/blocks with
+    instance-specific annotations.
+  - ERC covers a small rule subset compared with professional ERC: no
+    comprehensive pin-drive/electrical-type matrix, power-rail contention
+    analysis, off-grid/conflict diagnostics, sheet-port mismatch rules,
+    net-class directives, or waiver/suppression framework.
+  - No schematic-to-netlist export, ECO/back-annotation flow, cross-reference
+    report, variant management, or connection to the ECAD simulation path.
+  - No text notes/drawing/annotation layer beyond component properties and
+    electrical graphics.
+  - No schematic search, design browser, or robust hierarchy navigation beyond
+    opening/entering sheets.
+
+================================================================================
+4. PCB EDITOR
+================================================================================
+
+Board, placement, and layer model
+Verified working functionality
+(ECADPCBWindow.swift, ECADPCBSession.swift, ECADPCBView.swift,
+ECADPCBGeometry.swift, ECADModels.swift)
+
+  - Two- or four-copper-layer boards.
+  - Layer set: top/bottom copper, top/bottom silkscreen, top/bottom
+    soldermask, board outline, courtyard, fabrication, inner copper 1/2.
+  - Placement, drag, numeric X/Y/rotation editing, rotate 90 degrees, flip to
+    bottom with mirroring, unplace, and component placement from the netlist.
+  - Ratsnest/airwires, net selection/highlighting, net-class badges, selection
+    inspector for pins/traces/vias/pours.
+  - Polygon board outline editing, single-layer routing mode, layer visibility,
+    fit/focus/zoom, click-to-focus DRC issues, copyable DRC report.
+  - Snapshot undo/redo for rules, placement, routing, autorouting, unroute, and
+    pour edits.
+
+Limitations
+
+  - Only 2 or 4 copper layers; no full stackup editor, dielectric/thickness
+    definitions, or flexible/rigid-flex support.
+  - No paste layers, top/bottom assembly layers, dimension layers, or separate
+    top/bottom fabrication layers in the board layer enum.
+  - Pad shapes limited to rect, circle, obround, and roundrect; no
+    custom/arbitrary pads, pad stacks, per-pad mask/paste margins, or advanced
+    pad/via types.
+  - Vias are through-vias spanning all copper layers; no blind, buried,
+    microvias, or via-in-pad rules.
+  - Board geometry has no cutouts/slots, keepout regions, rooms, panelization,
+    or exact polygon primitives beyond the main outline.
+  - No differential pairs, length tuning, skew matching, impedance-controlled
+    routing, teardrops, or test-point features.
+
+Interactive routing and autorouting
+Verified working functionality
+(ECADRouting.swift, ECADAutorouter.swift)
+
+  - Routing from pads, vias, or existing copper; track width, via diameter/drill,
+    active layer, next layer, and routing corner style.
+  - Walkaround, push-and-shove, and hug-and-push modes.
+  - Net-class-aware width/clearance/via defaults; routing honors via hole
+    spacing, annular ring, foreign copper clearance, and board edge.
+  - Placement of vias during routing; local/routing-specific validation and
+    one-step interaction behavior.
+  - Grid-based multi-layer A* autorouter: derived grid cell size, configurable
+    via cost, optional net subset, cancellation, through-vias, net-class
+    widths/clearances, and asynchronous execution with stale-result protection.
+  - Autoroute results report routed/already-connected/failed connections and
+    added trace/via/length; failed airwires remain in the ratsnest and DRC.
+
+Limits that prevent professional use
+
+  - Interactive router visibility graph uses a local box of 15 mm plus maximum
+    clearance and rejects situations with more than 48 obstacles. It is not a
+    routing engine for dense boards.
+  - Push-and-shove only manipulates single-segment straight traces with a
+    finite set of shift candidates; it is not a general topological push-shove
+    solver.
+  - Autorouter resolution is conservative (derived cell size at least 0.15 mm
+    and capped at 500,000 cells). It routes each airwire independently,
+    shortest-first, and does not rip up or move existing copper.
+  - Autorouter treats existing routed nets as fixed, ignores pour copper as an
+    obstacle, uses only through-vias, and cannot negotiate congestion globally
+    or optimize length/vias.
+  - No interactive length tuning, differential-pair coupling, matched-length
+    groups, or high-speed constraints.
+
+Pours and DRC
+Verified working functionality
+
+  - Conservative square-cell pour fill engine using board/net-class clearance,
+    optional thermal relief, priority, and island removal; fill generated
+    asynchronously.
+  - DRC 2.0 checks: two-net copper clearance (larger of the two rules),
+    board-edge clearance, optional class minimum trace width, annular ring on
+    plated pads/vias, hole-to-hole spacing across pad drills/vias/board-drilled
+    mechanical holes, courtyard overlap/clearance respecting rotation and
+    bottom mirroring, unrouted airwires, footprint review flags, trace-net
+    mismatch warnings.
+  - Interactive via placement enforces hole spacing; router/autorouter enforce
+    hole spacing and annular ring; DRC panel supports error/warning counts,
+    category filtering, and report copy.
+  - Backward-compatible board defaults: holeClearance = 0.25,
+    minAnnularRing = 0.15, courtyardClearance = 0.
+
+Limits
+
+  - Pour engine is raster-cell approximation: cell step at least 0.25 mm, capped
+    at 100,000 cells; approximate thermal reliefs and island removal; no exact
+    polygon clipping/offsetting.
+  - DRC results are hard-capped at 300 issues; overflow is silently truncated.
+  - .model is a warning category, but currently comes from trace-net warnings
+    rather than validation of missing/unsupported 3D models.
+  - No solder-mask, silkscreen, assembly, paste, hole-to-board-edge,
+    copper-to-hole, netlist-sync, stackup, impedance, current-capacity,
+    voltage/creepage, or test-point checks.
+  - No rule waivers, suppressions, severity configuration, or waiver audit trail.
+  - No ECAD schematic-versus-PCB ECO/sync engine beyond the in-memory shared
+    document and derived connectivity.
+  - No manufacturing rule deck or panel/DFM checks.
+
+================================================================================
+5. COMPONENT LIBRARIES
+================================================================================
+
+Verified working functionality
+(ComponentLibrary.swift, ComponentBuilder.swift, ECADComponentAdapter.swift,
+ECADCatalog.swift, FootprintArtworkEditor.swift, ECADFootprintEditor.swift)
+
+  - Legacy local component packages stored as immutable .platformsimcomponent
+    JSON packages under Application Support/PlatformSim/Components.
+  - Package identity/versioning with SHA-256 content hash; published versions
+    are immutable. Projects can store package ID, version, and hash and request
+    missing packages when opened.
+  - Bounded validation of package definitions and embedded
+    symbol/footprint/breadboard/behavior/SPICE data.
+  - Component builder for pins, electrical types, symbol graphics, breadboard
+    mappings, footprints, JavaScript behavior hooks, SPICE subcircuit text, and
+    source/author/license metadata.
+  - KiCad symbol/footprint and SnapEDA ZIP import path with a bounded
+    S-expression parser, ZIP path/size/CRC checks, symbol inheritance, restricted
+    footprint primitive/layer support (F.SilkS, F.Fab, F.CrtYd), and conversion
+    into ECAD components.
+  - Standalone footprint artwork/pad editing for legacy/generic footprints;
+    ECAD footprint editor and part inspector.
+  - Bundled Uno R3 KiCad footprint and license file.
+
+Limits
+
+  - Two non-unified library representations: legacy .platformsimcomponent
+    definitions and ECAD components that embed copied symbols/footprints. ECAD
+    documents do not appear to maintain a live library-package reference/revision
+    link for update/sync.
+  - No library server, team library, approval workflow, dependency resolution
+    beyond local package import, or version diff/update propagation.
+  - No live supplier/distributor integration; PartSupplyInfo is manually
+    entered/timestamped data (manufacturer, MPN, distributor/SKU,
+    price/currency, stock, lifecycle, updated date). No automated
+    obsolescence/compliance/export-control data.
+  - KiCad importer is a deliberate subset, not full KiCad compatibility:
+    unsupported pad shapes/graphics/layers, no comprehensive model/rule support,
+    and no verified behavior across library versions.
+  - No unified 3D model library packaging/resolution; 3D assets are separate
+    references.
+  - No robust simulation model management across symbol -> footprint ->
+    simulation/3D with validation and pin-mapping checks at library publish time.
+  - Generic legacy footprints are explicitly editable placeholders
+    (needsReview = true) and must be checked against datasheets.
+
+================================================================================
+6. RENDERING ENGINE
+================================================================================
+
+2D editors
+
+  - Schematic and PCB canvases are native AppKit NSView/NSViewRepresentable
+    components using immediate drawing via CoreGraphics/AppKit geometry.
+  - Rendering, hit-testing, selection, and some geometry live in editor-specific
+    classes (ECADSchematicCanvas, ECADPCBView, ECADCanvasGeometry,
+    ECADPCBGeometry) while domain geometry lives in ECADCore. There is
+    duplication risk between display, DRC, router, and fabrication geometry.
+  - No Metal renderer, tile cache, spatial index, display-list caching, or
+    benchmark-backed large-board rendering strategy.
+  - Whole-canvas redraws, whole-document copies/equality checks, and main-actor
+    state make interaction cost grow with design size. Performance targets in
+    comments/docs are not benchmark-validated.
+  - UI verification is limited: core canvas geometry has unit tests, but views
+    themselves are not exercised by UI/snapshot tests.
+
+3D rendering and mechanical preview
+Verified working functionality
+(ECADBoardScene.swift, ECADBoardPreview.swift)
+
+  - SceneKit scene in millimeters; board plane converts Y-down document
+    coordinates to SceneKit Y-up.
+  - Fixed 1.6 mm FR4 substrate, top/bottom copper traces/pours/pads/vias, and
+    silkscreen reference designators.
+  - Component 3D model loading via ModelIO/SceneKit for USDZ/OBJ/DAE/SCN.
+  - Enclosure loading with position/rotation alignment and collision reporting.
+  - USDZ/OBJ export through ModelIO when supported by the runtime.
+  - Manual 3D component placement/alignment controls and camera/orientation
+    controls.
+
+Limits
+
+  - Fixed 1.6 mm thickness and FR4 material only; no stackup-based board body.
+  - Inner copper layers are not rendered.
+  - Missing 3D models fall back to simplified bodies approximated from
+    courtyard/pad bounds with default bodyHeightMM = 2.5; this is a preview
+    approximation, not a mechanical model.
+  - Resolver accepts .step/.stp as 3D assets but SceneKit cannot load them; the
+    UI emits an unsupported/convert notice. Users must convert STEP to USDZ/OBJ
+    externally.
+  - Enclosure collision uses world-space mesh bounding boxes, so it is
+    conservative/approximate and not a substitute for true interference,
+    clearance, or assembly analysis.
+  - No STEP export, BOM-linked 3D assembly structure, drawing generation,
+    section views, or exact solid modeling.
+  - 3D and enclosure behavior have no automated tests.
+
+================================================================================
+7. ENGINEERING CAPABILITIES
+================================================================================
+
+ERC and DRC
+Functional small-rule-set ERC in the ECAD schematic; substantial DRC 2.0 for a
+prototype in ECAD PCB. Legacy PCB has separate, simpler checks and fabrication
+export. The two verification stacks do not share a rule engine, constraint
+model, waiver system, or report schema.
+
+Manufacturing export
+Verified working functionality (ECADManufacturing.swift)
+
+  - RS-274X Gerber output in millimeters using %FSLAX46Y46*% and %MOMM*%:
+    copper, board outline, soldermask with 0.1 mm total expansion, silkscreen
+    via a simple stroke font for reference designators.
+  - Excellon plated and non-plated drill files.
+  - BOM CSV and JSON, placement CSV, and a fabrication README.
+  - Guard against board features outside +/-9,999 mm for the 4.6 Gerber
+    coordinate format.
+  - Pour regions are exported as the same conservative raster cells used by the
+    editor.
+  - Output generation is covered by a small set of unit tests, but not by
+    parsing outputs with independent Gerber/Excellon consumers.
+
+Limits
+
+  - No solder paste, assembly drawing, stackup/dielectric table, impedance data,
+    X2/X3 Gerber attributes, netlist/test-point output, plated slots,
+    panelization, or manufacturing notes generation beyond the README.
+  - No blind/buried via drill support (board model only has through-vias).
+  - Raster-cell pour Gerber is not equivalent to exact copper polygon output and
+    can be huge/over-conservative.
+  - No DFM rule deck, fabrication-house profile selection, or independent CAM
+    verification. Documentation correctly warns that output must be reviewed in
+    an independent Gerber viewer before ordering.
+  - No ODB++, IPC-2581, IPC-D-356, or native KiCad/Altium/Eagle export.
+
+Simulation and firmware toolchain
+Verified working functionality
+(engine/bridge.ts, Simulation.swift, SimulationHost.swift, SpiceWorker.swift,
+Toolchain.swift, IntelHex.swift)
+
+  - AVR8js Uno/ATmega328P execution inside a disposable child host using
+    JavaScriptCore, isolating UI from nonterminating scripts.
+  - 25 Hz update loop (~40 ms coupling), 640,000-cycle host step budget, 4 s
+    request timeout.
+  - Simplified resistive DC network: resistor, potentiometer, LED (1.9 V drop,
+    20 ohm), button, buzzer, relay, Uno rails, with LED-current warnings.
+  - Digital peripherals and hooks: UART serial, I2C/TWI and SPI transfers,
+    timers/PWM, ADC/potentiometer input, custom component JavaScript behavior
+    events (onEvent) with pin drive/read/release and scheduled timers, optional
+    audio output.
+  - Optional ngspice DC operating-point path for a sanitized single-subcircuit
+    subset, with 1.5 s timeout and 0-5 V output clamping; no transient or true
+    mixed-signal simulation.
+  - Arduino CLI toolchain installer with pinned Arduino CLI version and AVR
+    core and SHA-256 verification; sketch compile, Intel HEX decode/validation
+    (32 KB flash), diagnostics, and serial output.
+  - Project open/save for standard Arduino sketch folders with root-level
+    .ino/.h/.hpp/.c/.cpp; packaged sample Blink project.
+
+Limits
+
+  - Simulation is tied to the legacy Circuit data structure, not the ECAD
+    schematic/PCB. There is no netlist-driven verification of the ECAD design.
+  - Uno only; no physical USB upload; approximate analog/electrical model; no
+    transient, AC, thermal, or safety-guaranteed simulation.
+  - Frame-rate coupling between digital, behavior scripts, and SPICE; no
+    event-driven mixed-signal solver.
+  - Imported sketch subfolders remain on disk but are not staged into
+    compilation.
+  - Behavior JavaScript runs in a separate simulation process, but resource
+    isolation, memory limits, and fuzzing of script/import inputs are not
+    evident.
+  - CodeEdit editor configuration needs network access on first SwiftPM
+    resolution unless using PLATFORMSIM_APPKIT_EDITOR=1.
+
+================================================================================
+8. FILE FORMATS AND PERSISTENCE
+================================================================================
+
+Format/artifact      Current implementation
+-------------------  ---------------------------------------------------------
+Project container    Ordinary Arduino sketch folder with hidden .platformsim/
+                     metadata. Tightly coupled to sketch-folder workflow; no
+                     project lock, backup/recovery, or cross-file transaction.
+Legacy document      .platformsim/circuit.json: Circuit version 1 + embedded
+                     PCBLayout. Separate from ECAD; no migration framework.
+ECAD document        .platformsim/ecad.json: ECADDocument, formatVersion = 1.
+                     Only version 1 accepted; decoding has some defaults but no
+                     forward/backward migration system.
+Component package    .platformsimcomponent, version 1 JSON. Local immutable
+                     package format; separate from ECAD embedded definitions.
+Firmware source      Sketch root .ino/.h/.hpp/.c/.cpp; Intel HEX for simulation.
+                     Subfolders not compiled; fixed 32 KB Uno flash decode.
+ECAD fabrication     Gerber RS-274X, Excellon plated/nonplated, BOM CSV/JSON,
+files                placement CSV, README. Prototype subset; no
+                     paste/assembly/stackup/X2/IPC-2581/ODB++.
+3D interchange       USDZ/OBJ/DAE/SCN input; USDZ/OBJ export. No STEP
+                     import/export; STEP is only accepted as a reference and
+                     requires external conversion.
+External ECAD        KiCad symbol/footprint/SnapEDA ZIP import subset. No native
+interchange          KiCad/ODB++/IPC-2581/SPECCTRA DSN project exchange.
+
+Persistence concerns
+
+  - Workspace writes circuit.json and ecad.json separately with atomic writes.
+    There is no coordinated transaction across the two files, no rolling
+    backup/version history, and no schema migration framework.
+  - formatVersion != 1 is rejected outright. Future schema evolution will
+    require an explicit migration/upgrade pipeline and fixture corpus.
+  - Workspace.swift:41 initializes let ecad = try! ECADProjectStore(); if store
+    initialization or default-document validation changes, the application can
+    crash at startup.
+  - There are additional force unwraps around geometry/import/export
+    (outline/pad min-max, point sequences, etc.) that are crash risks on
+    degenerate or malformed documents.
+  - No documented stable serialization guarantee (ordering, deterministic
+    encoding) or merge strategy for version control.
+  - Units and conventions are implicit (Double millimeters, Y-down board
+    coordinates, schematic grid in millimeters). There is no type-safe unit
+    layer or explicit unit declaration in the document.
+
+================================================================================
+9. IMPLEMENTATION STATUS
+================================================================================
+
+Working and test-backed
+
+  - ECAD document validation, sheet hierarchy, connectivity, net resolution,
+    airwires, cross-probe data, snapshot undo/redo.
+  - Net-class glob/priority/rule resolution.
+  - ECAD ERC rule subset.
+  - ECAD interactive router core, via constraints, autorouter core, DRC 2.0
+    checks, pours (within documented raster limits).
+  - Gerber/Excellon/BOM/placement generation paths, subject to coverage limits.
+  - KiCad S-expression/ZIP import subset, package validation/immutability,
+    legacy-to-ECAD adapters, footprint conversion.
+  - Legacy PCB basics (Uno module footprint, simple net routing, legacy
+    checks/fabrication).
+  - AVR bridge: compiled AVR instructions, breadboard connectivity, buttons,
+    pull-ups, pot/ADC, relay, UART, PWM, custom behavior, I2C/SPI, SPICE hooks.
+  - Intel HEX validation, simulation process isolation, exported sketch
+    save/load paths.
+  - Build and package scripts; 61 Swift and 11 Node tests.
+
+Working but materially constrained
+
+  - ECAD schematic capture and editing.
+  - ECAD PCB placement, routing, design-rule editing, and DRC UI.
+  - ECAD autorouting and pours.
+  - ECAD manufacturing export.
+  - Component builder/importer and local library.
+  - 3D board preview and enclosure alignment.
+  - Firmware simulation and Arduino toolchain installation.
+
+Approximate or placeholder semantics
+
+  - No inert fake UI controls found: disabled buttons are gated by actual state
+    (for example, via placement without an active route, Apply Alignment
+    without an enclosure). The unfinished parts are semantic/algorithmic rather
+    than mock screens.
+  - Generic footprints are explicitly flagged needsReview and are editable
+    placeholders.
+  - Unmodeled 3D bodies are approximated by bounding boxes with a default
+    height.
+  - Enclosure interference is bounding-box-only.
+  - Pours and their manufacturing output are conservative raster
+    approximations.
+  - ECAD .model DRC issues are warning-level trace-net checks, not
+    missing-3D-model validation.
+  - Simulation is an educational DC approximation, not electrical signoff
+    simulation.
+  - Legacy and ECAD systems are parallel; ECAD is not yet the canonical
+    design/simulation source.
+
+Missing
+
+The professional capabilities listed in section 11 are absent rather than merely
+disabled. Test coverage also does not exercise AppKit/SwiftUI views,
+SceneKit/rendering, enclosure collision, end-to-end component-library UI,
+project migration/recovery, independent Gerber parsing, ODB++/IPC-2581/STEP,
+or large-design performance.
+
+================================================================================
+10. TECHNICAL LIMITATIONS
+================================================================================
+
+Scale and performance
+  - Full-document ECADResolver.resolve on every update/undo/redo; O(n^2)
+    pair/copper/airwire work; whole-document copies/equality; immediate-mode
+    redraw; 48-obstacle routing window; 500,000-cell autoroute grid;
+    100,000-cell pour grid.
+
+Silent truncation / refusal
+  - DRC stops at 300 issues with no overflow diagnostic; pours return empty fill
+    above cell cap; router refuses dense obstacle sets. These must become
+    explicit, testable states.
+
+Geometry precision
+  - Floating-point millimeters and tolerance-sensitive intersections;
+    approximate raster copper; per-editor geometry helpers; no exact polygon
+    boolean/offset kernel.
+
+Crash safety
+  - try! ECADProjectStore(); several force unwraps in geometry/import/export; no
+    coordinated writes between legacy and ECAD files.
+
+Connectivity/design sync
+  - Legacy Circuit and ECAD ECADDocument diverge; no ECO/back-annotation or
+    netlist-driven simulation of ECAD.
+
+DRC/ERC depth
+  - Small rule sets; no waivers/configuration; no manufacturability/silkscreen/
+    mask/paste/impedance/stackup checks; no independent verification.
+
+Routing/stackup
+  - No diff pairs/length tuning/impedance; only through-vias; 2/4 layers only;
+    simple push-shove; no rip-up/reroute.
+
+3D/mechanical
+  - Fixed 1.6 mm board, no inner copper, box-fallback bodies, no STEP, AABB
+    collision, untested rendering.
+
+Libraries
+  - Fragmented legacy/ECAD libraries; embedded copied definitions; no update
+    propagation, team governance, or live supplier integration.
+
+Persistence/interoperability
+  - No migrations, recovery/locking, deterministic serialization,
+    ODB++/IPC-2581/KiCad project/STEP support, or format conformance suite.
+
+Simulation/toolchain
+  - Uno and DC approximation only; ECAD not simulated; imported sketch
+    subfolders ignored; no USB upload; ngspice subset/DC only.
+
+Concurrency/distribution
+  - Detached task snapshot/generation logic is complex; @unchecked Sendable
+    process worker; ad-hoc signature only; no notarization/sandbox/update path
+    yet.
+
+================================================================================
+11. MISSING CAPABILITIES VS PROFESSIONAL EDA
+================================================================================
+
+Design data and workflow
+  Single canonical project/design model across schematic, PCB, simulation,
+  manufacturing, and libraries; ECO/back-annotation; variant management; reusable
+  hierarchical designs; revision control-friendly serialization; migrations;
+  robust multi-user/team workflow.
+
+Schematic capture
+  Marquee/multi-select and rich editing; annotation automation; multi-unit parts
+  and pin swapping; alternate symbols; full bus/harness semantics; comprehensive
+  ERC; netclass directives; electrical rule waivers; design reuse blocks;
+  cross-reference and BOM tools.
+
+PCB layout
+  Full layer stack management (including paste/assembly/dimension layers,
+  cutouts, keepouts); arc/complex shapes; pad stacks and custom pads;
+  blind/buried/microvias; teardrops; precise polygon copper; rooms/regions;
+  length tuning; differential pairs and impedance constraints.
+
+Routing
+  Robust topology-aware push-and-shove, interactive routing with real geometry,
+  multi-sheet/board routing, global rip-up-and-reroute autorouting, congestion
+  negotiation, high-speed routing.
+
+Verification
+  Comprehensive, data-driven DRC/ERC with severities, waivers, incremental
+  checking; solder mask/silkscreen/paste/assembly checks; hole-to-edge/
+  copper-to-hole; netlist sync; stackup/impedance/current/voltage/creepage
+  checks; manufacturability/DFM analysis; verified reports.
+
+Manufacturing
+  Exact Gerber X2/X3 attributes, full Excellon including slots, paste and
+  assembly outputs, fabrication drawings, stackup/impedance documentation,
+  panelization, ODB++/IPC-2581, independent CAM verification, fabrication-house
+  profiles.
+
+Libraries and supply chain
+  Unified canonical library with references and revisions in designs; team
+  review/approval; automated supplier/availability/lifecycle/compliance sync;
+  verified pin/footprint/3D/simulation model consistency; broad KiCad/library
+  import coverage.
+
+Simulation
+  Netlist-driven simulation from the actual schematic; mixed-signal/transient
+  analysis; coupled digital/analog/behavior co-simulation; multiple MCU/board
+  support; USB/programming flows; model validation and signoff.
+
+3D/mechanical
+  Exact STEP/B-Rep board/component modeling, stackup-aware geometry, true
+  interference/clearance checks, assembly structure, fabrication/mechanical
+  exports, constrained placement and enclosure verification.
+
+Automation/ecosystem
+  Headless CLI/SDK, scripting/API, batch DRC/export, plugin architecture,
+  test/CI integration, import/export ecosystem, documentation and compatibility
+  guarantees.
+
+Product hardening
+  Metal/high-scale 2D rendering, performance budgets, fuzzed file/script
+  ingestion, crash-safe persistence, app sandbox/hardened runtime, Developer ID
+  signing/notarization, update channel, accessibility/localization, licensing
+  and third-party notices process.
+
+================================================================================
+12. RECOMMENDED ARCHITECTURE IMPROVEMENTS
+================================================================================
+
+1. Make one canonical project model the source of truth.
+   - Use an ECADDocument-style schematic + PCB + library references +
+     embedded/derived simulation binding as the canonical project.
+   - Convert legacy circuit.json/PCBLayout to ECAD via migration/import; keep
+     read compatibility and a clearly scoped legacy mode while deprecating dual
+     editing.
+   - Drive simulation from the ECAD netlist rather than maintaining a separate
+     legacy circuit.
+
+2. Introduce a versioned project package and explicit migrations.
+   - Define project/package format v2 with units, schema version, asset
+     manifest, library references, checksums, and deterministic serialization.
+   - Add sequential schema migrations, a fixture corpus of old v1 documents,
+     migration previews/backups, autosave/recovery, locks, and write
+     coordination across files.
+   - Separate human-readable delivered design data from disposable caches/indexes.
+
+3. Split ECADCore into focused, headless modules without abandoning SwiftPM.
+   - Suggested boundaries: ECADDomain (typed units/IDs/schema), ECADGeometry,
+     ECADConnectivity, ECADRules/Verification, ECADRouting, ECADFabrication,
+     ECADLibrary, SimulationCore.
+   - Add a headless CLI target so DRC, export, import, migration, and simulation
+     tests run without AppKit.
+   - Keep the native SwiftUI/AppKit shell and SceneKit/RealityKit 3D
+     presentation; avoid a web/Electron rewrite.
+
+4. Replace full-document recomputation with incremental engines and command
+   transactions.
+   - Introduce a shared editing command model (add/move/route/change-rule/etc.)
+     used by UI, undo/redo, automation, and tests.
+   - Maintain dirty regions and incremental connectivity/airwires/DRC/zone
+     updates; cache spatial indexes; run jobs off-main with cancellation and
+     versioned snapshots.
+   - Remove whole-document equality-based change detection where it costs scale.
+
+5. Build a real geometry kernel and integer/fixed-point internal units.
+   - Standardize internal coordinates in integer nanometers (or equivalent)
+     with explicit unit types for UI/import boundaries.
+   - Use one geometry implementation for rendering, hit-testing, connectivity,
+     routing, DRC, zone fill, and fabrication output so they cannot disagree.
+   - Favor exact predicates/robust clipping and explicit arc-flattening
+     tolerances.
+
+6. Turn rules into a first-class data model.
+   - Represent DRC/ERC rules declaratively by scope, layer, object classes,
+     severity, message, and waiver.
+   - Make limits and overflow explicit results, not silent truncation; support
+     report filtering/export and waiver audit.
+   - Run independent format verification in CI and treat fabrication signoff as
+     gated on clean checks and explicit user acknowledgements.
+
+7. Separate component definitions from design instances properly.
+   - Designs reference library items by stable ID + revision/content hash.
+   - Resolve cached library content at open time; support update/lock/diff
+     workflows.
+   - Unify symbol, footprint, 3D model, pin mapping, and simulation model under
+     one component revision.
+
+8. Use a fabrication-domain model rather than generating files directly from
+   the editor document.
+   - Define stackup, output layers, drill spans, mask/paste rules, silkscreen
+     rules, and attributes; generate Gerber/Excellon/ODB++/IPC-2581 from that
+     model.
+   - Keep the 3D/mechanical representation consistent with the same
+     board/stackup model.
+
+9. Harden platform and process boundaries.
+   - Remove try!/unchecked force unwraps at persistence, geometry, and import
+     boundaries.
+   - Use a maintained ZIP library and fuzz KiCad/S-expression/ZIP inputs; apply
+     CPU/memory limits and sandboxing to embedded scripts/tools.
+   - Plan Swift concurrency modernization and avoid expanding @unchecked
+     Sendable worker code without tests.
+
+================================================================================
+13. RECOMMENDED LIBRARIES AND ENGINEERING ENGINES
+================================================================================
+
+Polygon geometry / pours
+  Clipper2 (Boost license) behind a Swift geometry facade; supplement with
+  robust/exact segment predicates and controlled arc tessellation.
+  Role: robust boolean, offset, clipping, and fill operations for copper, pads,
+  zones, clearances, and hit geometry. Move to integer coordinates at the kernel
+  boundary. Verify license/notice obligations.
+
+Routing
+  Native Swift/C++ routing engine built on the geometry kernel: spatial index +
+  A* + negotiation-based rip-up/reroute + robust push-shove.
+  Role: keep routing API independent of UI. Evaluate external batch engines such
+  as Freerouting only as optional adapters after license review; KiCad's router
+  is GPL and should not be linked into a proprietary core without a deliberate
+  licensing decision.
+
+Rule checking
+  In-house declarative DRC/ERC engine over shared geometry/spatial indexes.
+  Role: rules as data, incremental checks, waivers, rich reports. Use
+  KiCad/gerbv as external test/oracle tools rather than embedding GPL code.
+
+Gerber/Excellon
+  In-house spec-driven writers/readers for the supported subset; validate outputs
+  with independent tools (gerbv, KiCad CLI, Python pcb-tools) in CI.
+  Role: conformance and provisioning test suite; add Gerber X2/X3 attributes,
+  slots, paste, assembly, BOM variants. External GPL tools only in developer/CI
+  sidecar use.
+
+STEP / 3D
+  Open CASCADE Technology (OCCT) for STEP/B-Rep import, export, sections, and
+  true interference; Assimp for mesh formats; Embree for BVH/ray queries;
+  SceneKit/RealityKit for display.
+  Role: replace bounding-box placeholder collision and external STEP conversion.
+  Check OCCT's LGPL/exception and packaging requirements for macOS/Apple Silicon.
+
+Simulation
+  Retain AVR8js (MIT) for AVR firmware; use ngspice (BSD-3-Clause) via a
+  sandboxed helper/shared library for analog/transient analysis; investigate
+  Xyce if scale/licensing fit.
+  Role: build a mixed-signal scheduler around a netlist-driven schematic; keep
+  JS custom behaviors in a confined process.
+
+ZIP/archive handling
+  ZIPFoundation (MIT) or equivalent maintained library.
+  Role: replace the hand-written ZIP extraction parser while retaining
+  size/path/CRC/zip-bomb limits; fuzz it.
+
+Persistence / indexing
+  Portable versioned JSON/package for project data; SQLite + GRDB.swift (MIT)
+  for caches, library index, search, and job/history metadata if needed.
+  Role: keep canonical project data diff-friendly and migratable; use the
+  database for performance-sensitive derived data, not as an opaque replacement
+  for portable design files.
+
+2D high-scale rendering
+  Keep AppKit/SwiftUI shell; evaluate a Metal-backed canvas using CoreText for
+  labels and tessellated/instanced geometry for large designs.
+  Role: do not rewrite UI in a web stack. Introduce Metal only behind a measured
+  performance threshold while retaining AppKit input/accessibility integration.
+
+Supplier/compliance data
+  Official distributor APIs (for example DigiKey, Mouser, Nexar/Octopart) with
+  user-supplied credentials in Keychain, cached and timestamped.
+  Role: do not scrape or bake volatile supplier data into design files; record
+  fetched snapshots and timestamps.
+
+Packaging/distribution
+  Developer ID signing, hardened runtime, notarization, and optional Sparkle
+  (MIT) update channel.
+  Role: production distribution requirement; current ad-hoc universal build is a
+  development artifact.
+
+All new third-party dependencies should go through a license/notice review
+before adoption, especially GPL/AGPL tools and component-library data licenses.
+
+================================================================================
+14. PRIORITIZED ROADMAP
+================================================================================
+
+Phase 0 — Stabilization and guardrails (immediate, low risk)
+
+  - Record a baseline commit and CI workflow for the four required
+    build/test/package commands.
+  - Remove try! at startup; audit force unwraps at import/export/geometry
+    boundaries; add crash-safe backup/recovery and coordinated saves.
+  - Make truncation/limits explicit (DRC >300, pour >cells, router obstacle
+    limit) instead of silent empty/short results.
+  - Add golden fixtures, benchmark boards, fuzzing for ZIP/S-expression/document
+    decoding, and independent Gerber/Excellon checks in CI.
+  - Document supported subset and "not for fabrication signoff" status clearly
+    in the app.
+
+  Exit gate: no startup crash path from normal initialization, all limits
+  observable, CI enforces baseline and format checks.
+
+Phase 1 — Canonical model, project format, and migration (highest strategic
+priority)
+
+  - Design project/schema v2: typed units, canonical schematic/PCB/simulation
+    model, component references, stackup/layer metadata, versioned migrations.
+  - Unify legacy and ECAD design data; provide migration for existing
+    .platformsim/*.json and .platformsimcomponent definitions with backups and
+    round-trip fixtures.
+  - Introduce shared command/transaction/undo layer and headless CLI core.
+  - Replace full-document resolution with incremental resolver/connectivity/
+    airwires.
+  - Connect ECAD schematic netlist to simulation instead of keeping simulation
+    legacy-only.
+
+  Exit gate: one canonical project can migrate legacy designs, save/reopen
+  losslessly, drive simulation and manufacturing, and pass incremental-
+  consistency tests.
+
+Phase 2 — Exact geometry and verification kernel
+
+  - Integer-coordinate geometry engine (Clipper2-backed) used by canvas,
+    routing, DRC, zones, and exports.
+  - Exact polygon pads/zones/outlines, arc handling, spatial indexing, true
+    clearance calculations.
+  - Declarative ERC/DRC rule engine with severities, waivers, overflow
+    reporting, and machine-readable reports.
+  - Expand rules: mask/silkscreen/paste/assembly, hole-to-edge, copper-to-hole,
+    netlist sync, stackup-aware checks.
+  - Improve schematic editing depth and annotation/ECO basics; improve PCB
+    inspector/multi-select/editing UX.
+
+  Exit gate: identical geometry results across editor, DRC, and Gerber; zero
+  tolerance regressions on golden corpus; rule/waiver tests and benchmarks pass.
+
+Phase 3 — Professional routing, stackup, and zones
+
+  - Robust topology-aware push-and-shove; exact zone fill with thermal reliefs,
+    min-width/island removal, and layer-aware keepouts.
+  - Negotiated-congestion rip-up/reroute autorouter; multi-layer via support and
+    stackup editing (including blind/buried vias as data permits).
+  - Add length constraints/differential pairs/impedance-aware rules as the data
+    model stabilizes.
+  - Replace raster pours everywhere, including fabrication output.
+
+  Exit gate: dense benchmark boards route/interactively edit reliably; zone and
+  via geometry pass exact DRC and CAM conformance suites.
+
+Phase 4 — Library ecosystem and interoperability
+
+  - Unified library references/revisions, update/lock/diff workflows, validation
+    of symbol <-> pin <-> footprint <-> 3D <-> simulation model mappings.
+  - Harden KiCad importer coverage; add project/netlist/board exchange (KiCad,
+    ODB++, IPC-2581, DSN/STEP as scoped).
+  - Supplier APIs, lifecycle/compliance snapshots, and team/approval workflow if
+    product scope requires it.
+
+  Exit gate: design opens from migrated library references, reproduces
+  BOM/placement consistently, and passes cross-tool round-trip fixtures.
+
+Phase 5 — Fabrication and mechanical signoff
+
+  - Fabrication-domain model and complete outputs: paste, assembly, fab
+    drawings, stackup/impedance docs, Gerber X2/X3 attributes, Excellon slots,
+    panels, BOM variants.
+  - OCCT STEP/B-Rep pipeline and exact 3D collision/interference; stackup-aware
+    3D board and inner copper display.
+  - Independent CAM verification gates before export completion.
+
+  Exit gate: outputs pass external CAM/STEP validation for reference boards;
+  3D/mechanical checks are exact enough to be named as checks rather than
+  previews.
+
+Phase 6 — Netlist-driven simulation and toolchain
+
+  - Schematic/netlist-driven simulation with event-driven digital + ngspice
+    analog/transient co-simulation; retain isolated behavior scripts.
+  - Broaden MCU/board support only after the simulation contract and netlist
+    binding are stable; improve compiler staging, diagnostics, upload support,
+    and toolchain updates.
+
+  Exit gate: ECAD schematic design reproduces expected firmware+analog behavior
+  without legacy circuit input; regression fixtures cover simulation contracts.
+
+Phase 7 — Scale, product hardening, and release
+
+  - Metal/high-scale 2D rendering if benchmarks require it,
+    accessibility/localization, stress/performance budgets.
+  - Hardened runtime/sandbox review, Developer ID signing/notarization, update
+    channel, security/fuzzing program, dependency notice automation.
+  - Remove legacy editor read/write paths once migration is proven and
+    deprecated safely.
+
+  Exit gate: production packaging, security review, large-design performance
+  targets, and compatibility matrix all pass.
+
+================================================================================
+15. RISKS AND COMPATIBILITY ISSUES
+================================================================================
+
+Risk: Dual legacy/ECAD models diverge further
+Impact: Users edit one representation while simulation/verification uses
+another; data loss or false confidence.
+Mitigation: Phase 1 canonical model + migration; freeze new legacy features
+early; make simulation consume the canonical netlist.
+
+Risk: Fabrication-signoff liability
+Impact: Users may order boards with raster pours, incomplete DRC, or unverified
+Gerbers.
+Mitigation: Explicit signoff status in UI and exports; independent CAM
+validation; add warnings/gates until Phases 2-5 complete; retain existing README
+warnings.
+
+Risk: Format breakage
+Impact: Existing v1 projects may fail to open after schema changes;
+formatVersion == 1 currently rejects anything newer.
+Mitigation: Versioned migrations with fixture corpus, backup-before-migrate,
+deterministic round-trip tests, read-only compatibility mode.
+
+Risk: Persistence corruption
+Impact: Separate atomic writes, no backup/lock/recovery, and startup try! risk
+losing or blocking access to designs.
+Mitigation: Coordinated project transactions, autosave/journal, backups, remove
+forced unwraps, crash-injection tests.
+
+Risk: Performance collapse
+Impact: Full-document resolution and O(n^2) checks make medium/large boards
+unusable; async copies/equality add latency.
+Mitigation: Incremental resolver/DRC/connectivity, spatial indexes, benchmarks
+enforced in CI, cancellation-safe job model.
+
+Risk: Algorithm correctness
+Impact: Approximate geometry/router/pours can produce clearance, connectivity,
+or Gerber errors not caught by current tests.
+Mitigation: Replace with exact geometry, property/fuzz tests, independent CAM/
+STEP validators, signoff gates.
+
+Risk: GPL/licensing contamination
+Impact: KiCad/Freerouting/gerbv or component-library terms may conflict with
+product licensing or distribution.
+Mitigation: Legal/license review before embedding; keep GPL tools as optional
+external CI/validation sidecars; maintain notices.
+
+Risk: Untrusted import/script input
+Impact: Custom ZIP/S-expression parsers, JS behavior scripts, ngspice/imported
+models could crash or exhaust resources.
+Mitigation: Replace ZIP parser, fuzz inputs, process isolation, time/memory
+limits, sandbox external tools.
+
+Risk: External toolchain drift
+Impact: Arduino core/CLI downloads, CodeEdit package resolution, optional
+ngspice versions can change or fail offline.
+Mitigation: Keep pins/checksums, offline/AppKit fallback, version compatibility
+tests, clear setup diagnostics.
+
+Risk: DC approximation mistaken for simulation accuracy
+Impact: Educational model could be used for unsafe or incorrect circuit
+decisions.
+Mitigation: Label as approximate in UI and reports; add SPICE/mixed-signal
+engine and verification cases before claiming engineering accuracy.
+
+Risk: 3D/enclosure false confidence
+Impact: Bounding-box bodies and AABB collisions miss real mechanical
+interference; STEP files are unsupported.
+Mitigation: Mark preview as approximate; Phase 5 OCCT/Embree integration and
+validation fixtures.
+
+Risk: Distribution/security
+Impact: Ad-hoc signing is not a production install path; hardened
+runtime/sandbox behavior with child processes untested.
+Mitigation: Developer ID + notarization, hardened runtime/sandbox plan, test
+child processes and file access under sandbox.
+
+Risk: Test blind spots
+Impact: UI, SceneKit, 3D collision, migrations, missing-package flow,
+independent Gerber parsing, and performance lack coverage.
+Mitigation: Add UI/integration snapshots, golden project/open-save tests,
+independent format tools, fuzzers, large-board benchmarks.
+
+Risk: Swift concurrency evolution
+Impact: Main-actor store plus detached jobs, @unchecked Sendable, and generation
+tokens may become fragile under Swift 6 checks.
+Mitigation: Isolate jobs behind an explicit engine boundary, add concurrency
+tests/TSan, migrate incrementally.
+
+================================================================================
+BOTTOM LINE
+================================================================================
+
+Preserve the native macOS application, its SwiftPM structure, and the existing
+core tests. Treat the current ECAD implementation as a working prototype kernel
+and prioritize Phase 1-2 before expanding features: a single canonical model,
+robust versioned persistence, exact geometry, and incremental rule/connectivity
+engines will determine whether the platform can become professional EDA.
+
+No implementation should begin until this audit is reviewed and the
+canonical-data-model decisions are made.

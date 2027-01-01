@@ -1,0 +1,7 @@
+{
+  "name": "platformsim-engine",
+  "private": true,
+  "scripts": { "build": "esbuild engine/bridge.ts --bundle --format=iife --global-name=AVRBridge --target=es2020 --outfile=Sources/PlatformSim/Resources/avr-bridge.js" },
+  "dependencies": { "avr8js": "0.21.1" },
+  "devDependencies": { "esbuild": "0.25.12" }
+}
