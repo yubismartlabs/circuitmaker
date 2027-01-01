@@ -14,12 +14,22 @@ struct CircuitMakerApp: App {
 
     var body: some Scene {
         WindowGroup("CircuitMaker") {
-            AppShellView(model: model)
-                .frame(minWidth: 1120, minHeight: 660)
+            Group {
+                if model.showingWelcome {
+                    WelcomeView(model: model)
+                } else {
+                    AppShellView(model: model)
+                }
+            }
+            .frame(minWidth: 1120, minHeight: 660)
         }
         .defaultSize(width: 1440, height: 900)
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Welcome to CircuitMaker") { model.showWelcome() }
+                Divider()
+            }
             CommandGroup(replacing: .newItem) {
                 Menu("New Project") {
                     Button("Blank project") { model.newBlank() }
@@ -35,13 +45,15 @@ struct CircuitMakerApp: App {
             }
             CommandMenu("Workspace") {
                 ForEach(Array(AppWorkspace.primaryWorkspaces.enumerated()), id: \.element) { index, workspace in
-                    Button {
-                        openWorkspace(workspace)
-                    } label: {
-                        Label(workspace.title,
-                              systemImage: model.shell.workspace == workspace ? "checkmark" : workspace.icon)
+                    if workspace != .simulation || model.canSimulate {
+                        Button {
+                            openWorkspace(workspace)
+                        } label: {
+                            Label(workspace.title,
+                                  systemImage: model.shell.workspace == workspace ? "checkmark" : workspace.icon)
+                        }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
                     }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
                 }
                 Button("Library") { model.showLibraryDocument() }
                 Divider()
@@ -91,32 +103,37 @@ struct CircuitMakerApp: App {
                     .disabled(!model.circuit.parts.contains(where: { $0.id == model.selection && $0.kind != .uno }))
                 Button("Delete Selection") { model.deleteSelection() }.disabled(model.selection == nil)
             }
-            CommandMenu("Simulation") {
-                Button("Run") { model.run() }.keyboardShortcut("r", modifiers: [.command, .shift])
-                Button("Pause") { model.pause() }.disabled(model.state != "Running")
-                Button("Resume") { model.resume() }.disabled(model.state != "Paused")
-                Button("Stop") { model.stop() }
-                Button("Reset") { model.run() }
-                Divider()
-                Button(model.simulationProbeVisible ? "Hide Live Probe" : "Show Live Probe") {
-                    if !model.simulationProbeVisible && model.shell.workspace != .simulation {
-                        model.shell.selectWorkspace(.simulation)
+            if model.canSimulate {
+                CommandMenu("Simulation") {
+                    Button("Run") { model.run() }
+                        .keyboardShortcut("r", modifiers: [.command, .shift])
+                        .disabled(!model.canSimulate || model.state == "Compiling")
+                    Button("Pause") { model.pause() }.disabled(model.state != "Running")
+                    Button("Resume") { model.resume() }.disabled(model.state != "Paused")
+                    Button("Stop") { model.stop() }
+                    Button("Reset") { model.run() }.disabled(!model.canSimulate || model.state == "Compiling")
+                    Divider()
+                    Button(model.simulationProbeVisible ? "Hide Live Probe" : "Show Live Probe") {
+                        if !model.simulationProbeVisible && model.shell.workspace != .simulation {
+                            model.openWorkspace(.simulation)
+                        }
+                        model.simulationProbeVisible.toggle()
                     }
-                    model.simulationProbeVisible.toggle()
+                    .disabled(!model.canSimulate)
+                    Button("Waveforms") { model.showBottomTab(.waveforms) }
+                        .disabled(!model.canSimulate)
+                    Button("Simulation Log") { model.showBottomTab(.simulation) }
+                        .disabled(!model.canSimulate)
+                    Button("Serial Monitor") { model.showBottomTab(.serial) }
+                        .disabled(!model.canSimulate)
                 }
-                Button("Waveforms") { model.showBottomTab(.waveforms) }
-                Button("Simulation Log") { model.showBottomTab(.simulation) }
-                Button("Serial Monitor") { model.showBottomTab(.serial) }
             }
         }
         Settings { ToolchainSettings(model: model) }
     }
 
     private func openWorkspace(_ workspace: AppWorkspace) {
-        switch workspace {
-        case .schematic, .pcb: model.revealEditor(workspace)
-        default: model.shell.selectWorkspace(workspace)
-        }
+        model.openWorkspace(workspace)
     }
 }
 

@@ -184,8 +184,10 @@ struct ContextRibbon: View {
     private var designGroups: some View {
         PSRibbonGroup(title: "Firmware") {
             PSRibbonButton(title: "New File", icon: "doc.badge.plus") { model.newFile() }
-            PSRibbonButton(title: "Build & Run", icon: "play.fill", enabled: model.state != "Compiling",
-                           disabledReason: "Wait for the current build to finish.") {
+            PSRibbonButton(title: "Build & Run", icon: "play.fill",
+                           enabled: model.canSimulate && model.state != "Compiling",
+                           disabledReason: model.canSimulate ? "Wait for the current build to finish."
+                                                              : model.simulationUnavailableReason) {
                 model.run()
             }
         }
@@ -218,13 +220,11 @@ struct ContextRibbon: View {
                 model.pcbMode.toggle()
             }
         }
-        RibbonDivider()
-        PSRibbonGroup(title: "Simulation") {
-            simulationRunButtons
-        }
-        RibbonDivider()
-        PSRibbonGroup(title: "View") {
-            workspaceJumpButtons
+        if model.canSimulate {
+            RibbonDivider()
+            PSRibbonGroup(title: "Simulation") {
+                simulationRunButtons
+            }
         }
     }
 
@@ -432,7 +432,7 @@ struct ContextRibbon: View {
                 model.applySyncToPCB()
             }
             PSRibbonButton(title: "Open 3D", icon: AppWorkspace.board3D.icon) {
-                model.shell.selectWorkspace(.board3D)
+                model.openWorkspace(.board3D)
             }
             PSRibbonButton(title: model.shell.isDetached(.pcb) ? "Attach" : "Detach",
                            icon: "macwindow.on.rectangle",
@@ -569,7 +569,7 @@ struct ContextRibbon: View {
             PSRibbonButton(title: "Probe", icon: "scope",
                            help: "Toggle live probe overlay", selected: model.simulationProbeVisible) {
                 if !model.simulationProbeVisible && model.shell.workspace != .simulation {
-                    model.shell.selectWorkspace(.simulation)
+                    model.openWorkspace(.simulation)
                 }
                 model.simulationProbeVisible.toggle()
             }
@@ -605,11 +605,11 @@ struct ContextRibbon: View {
         PSRibbonGroup(title: "Library") {
             PSRibbonButton(title: "Project", icon: AppWorkspace.design.icon,
                            help: "Return to Electronics Design") {
-                model.shell.selectWorkspace(.design)
+                model.openWorkspace(.design)
             }
             PSRibbonButton(title: "Place on Schematic", icon: AppWorkspace.schematic.icon,
                            help: "Open Schematic to place library parts") {
-                model.shell.selectWorkspace(.schematic)
+                model.openWorkspace(.schematic)
             }
         }
     }
@@ -618,8 +618,10 @@ struct ContextRibbon: View {
 
     @ViewBuilder
     private var simulationRunButtons: some View {
-        PSRibbonButton(title: "Run", icon: "play.fill", enabled: model.state != "Compiling",
-                       disabledReason: "Wait for the current build to finish.") { model.run() }
+        let runnable = model.canSimulate && model.state != "Compiling"
+        PSRibbonButton(title: "Run", icon: "play.fill", enabled: runnable,
+                       disabledReason: model.canSimulate ? "Wait for the current build to finish."
+                                                         : model.simulationUnavailableReason) { model.run() }
         if model.state == "Paused" {
             PSRibbonButton(title: "Resume", icon: "play.fill") { model.resume() }
         } else {
@@ -628,17 +630,11 @@ struct ContextRibbon: View {
         }
         PSRibbonButton(title: "Stop", icon: "stop.fill", enabled: model.state != "Stopped",
                        disabledReason: "Simulation is already stopped.") { model.stop() }
-        PSRibbonButton(title: "Reset", icon: "arrow.counterclockwise", enabled: model.state != "Compiling",
-                       disabledReason: "Wait for the current build to finish.") {
+        PSRibbonButton(title: "Reset", icon: "arrow.counterclockwise", enabled: runnable,
+                       disabledReason: model.canSimulate ? "Wait for the current build to finish."
+                                                         : model.simulationUnavailableReason) {
             model.run()
         }
-    }
-
-    @ViewBuilder
-    private var workspaceJumpButtons: some View {
-        PSRibbonButton(title: "Schematic", icon: AppWorkspace.schematic.icon) { model.revealEditor(.schematic) }
-        PSRibbonButton(title: "PCB", icon: AppWorkspace.pcb.icon) { model.revealEditor(.pcb) }
-        PSRibbonButton(title: "3D PCB", icon: AppWorkspace.board3D.icon) { model.shell.selectWorkspace(.board3D) }
     }
 
     // MARK: Derived state

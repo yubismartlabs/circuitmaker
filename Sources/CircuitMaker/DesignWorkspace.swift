@@ -242,7 +242,12 @@ struct DesignInspector: View {
             }
             HStack(spacing: 4) {
                 PSLabelButton(title: "Check", icon: "checkmark.shield") { model.checkSchematic() }
-                PSLabelButton(title: "Run", icon: "play.fill") { model.run() }
+                PSLabelButton(title: "Run", icon: "play.fill", enabled: model.canSimulate) { model.run() }
+            }
+            if !model.canSimulate {
+                Text(model.simulationUnavailableReason)
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -259,14 +264,6 @@ struct DesignInspector: View {
             Text(model.name).font(.system(size: 11.5, weight: .medium))
             Text(model.folder?.path ?? "Not saved to a folder yet").font(.system(size: 10)).foregroundStyle(.secondary)
                 .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-            HStack(spacing: 4) {
-                PSLabelButton(title: "Schematic", icon: AppWorkspace.schematic.icon) { model.revealEditor(.schematic) }
-                PSLabelButton(title: "PCB", icon: AppWorkspace.pcb.icon) { model.revealEditor(.pcb) }
-            }
-            HStack(spacing: 4) {
-                PSLabelButton(title: "3D", icon: AppWorkspace.board3D.icon) { model.shell.selectWorkspace(.board3D) }
-                PSLabelButton(title: "Simulation", icon: AppWorkspace.simulation.icon) { model.shell.selectWorkspace(.simulation) }
-            }
             if !model.customComponents.isEmpty {
                 Text("\(model.customComponents.count) custom component\(model.customComponents.count == 1 ? "" : "s") in local library")
                     .font(.system(size: 10)).foregroundStyle(.secondary)
@@ -377,31 +374,39 @@ struct DesignInspector: View {
 struct SimulationWorkspaceView: View {
     @ObservedObject var model: Workspace
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                CircuitCanvas(model: model)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if model.state == "Stopped" {
-                    HStack(spacing: 6) {
-                        Image(systemName: "play.circle").font(.system(size: 12)).foregroundStyle(.secondary)
-                        Text("Simulation is stopped. Run to compile, flash, and interact with the circuit live.")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+        if model.canSimulate {
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    CircuitCanvas(model: model)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if model.state == "Stopped" {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.circle").font(.system(size: 12)).foregroundStyle(.secondary)
+                            Text("Simulation is stopped. Run to compile, flash, and interact with the circuit live.")
+                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Color(nsColor: PSColor.panel), in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
+                        .padding(12)
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Color(nsColor: PSColor.panel), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
-                    .padding(12)
                 }
-            }
-            .overlay(alignment: .topTrailing) {
-                if model.simulationProbeVisible {
-                    SimulationProbeOverlay(model: model).padding(12)
+                .overlay(alignment: .topTrailing) {
+                    if model.simulationProbeVisible {
+                        SimulationProbeOverlay(model: model).padding(12)
+                    }
                 }
+                PSHairline()
+                DesignStatusBar(model: model)
             }
-            PSHairline()
-            DesignStatusBar(model: model)
+            .background(Color(nsColor: PSColor.canvas))
+        } else {
+            PSEmptyState(icon: AppWorkspace.simulation.icon,
+                         title: "Simulation unavailable",
+                         message: model.simulationUnavailableReason)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: PSColor.canvas))
         }
-        .background(Color(nsColor: PSColor.canvas))
     }
 }
 
@@ -483,6 +488,25 @@ struct SimulationInspector: View {
     @State private var serialInput = ""
 
     var body: some View {
+        if model.canSimulate {
+            inspectorContent
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    PSSectionTitle(title: "Inspector", trailing: "Simulation")
+                    Text(model.name).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                }
+                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 7)
+                PSHairline()
+                PSEmptyState(icon: AppWorkspace.simulation.icon, title: "Simulation unavailable",
+                             message: model.simulationUnavailableReason)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .psInspectorBackground()
+        }
+    }
+
+    private var inspectorContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 PSSectionTitle(title: "Inspector", trailing: "Simulation")
@@ -501,14 +525,16 @@ struct SimulationInspector: View {
                         }
                         Text(model.toolStatus).font(.system(size: 10.5)).foregroundStyle(.secondary)
                         HStack(spacing: 4) {
-                            PSIconButton(icon: "play.fill", title: "Run", enabled: model.state != "Compiling") { model.run() }
+                            PSIconButton(icon: "play.fill", title: "Run",
+                                         enabled: model.canSimulate && model.state != "Compiling") { model.run() }
                             PSIconButton(icon: model.state == "Paused" ? "play.fill" : "pause.fill",
                                          title: model.state == "Paused" ? "Resume" : "Pause",
-                                         enabled: ["Running", "Paused"].contains(model.state)) {
+                                         enabled: model.canSimulate && ["Running", "Paused"].contains(model.state)) {
                                 model.state == "Paused" ? model.resume() : model.pause()
                             }
                             PSIconButton(icon: "stop.fill", title: "Stop", enabled: model.state != "Stopped") { model.stop() }
-                            PSIconButton(icon: "arrow.counterclockwise", title: "Reset") { model.run() }
+                            PSIconButton(icon: "arrow.counterclockwise", title: "Reset",
+                                         enabled: model.canSimulate) { model.run() }
                         }
                     }
                     PSHairline()

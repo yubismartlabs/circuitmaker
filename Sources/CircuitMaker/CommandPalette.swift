@@ -17,8 +17,9 @@ func buildCommands(model: Workspace) -> [ShellCommand] {
     let shell = model.shell
     var commands: [ShellCommand] = []
 
-    // Workspaces (⌘1–⌘5 match the workspace switcher)
+    // Workspaces (⌘1–⌘5 match the Workspace menu)
     for (index, workspace) in AppWorkspace.primaryWorkspaces.enumerated() {
+        guard workspace != .simulation || model.canSimulate else { continue }
         commands.append(ShellCommand(
             id: "workspace.\(workspace.rawValue)",
             title: "Go to \(workspace.title) Workspace",
@@ -26,10 +27,7 @@ func buildCommands(model: Workspace) -> [ShellCommand] {
             icon: workspace.icon,
             shortcut: "⌘\(index + 1)"
         ) {
-            switch workspace {
-            case .schematic, .pcb: model.revealEditor(workspace)
-            default: model.shell.selectWorkspace(workspace)
-            }
+            model.openWorkspace(workspace)
         })
     }
     commands.append(ShellCommand(id: "workspace.library", title: "Go to Library Workspace",
@@ -48,21 +46,6 @@ func buildCommands(model: Workspace) -> [ShellCommand] {
                                  enabled: shell.canCloseDocument(shell.activeDocument)) {
         shell.closeDocument(shell.activeDocument)
     })
-    let documentCommands: [(DesignDocumentKind, String, String)] = [
-        (.project, "Open Project Workspace", AppWorkspace.design.icon),
-        (.schematic, "Open Schematic Tab", AppWorkspace.schematic.icon),
-        (.pcb, "Open PCB Layout Tab", AppWorkspace.pcb.icon),
-        (.board3D, "Open 3D PCB Tab", AppWorkspace.board3D.icon),
-        (.simulation, "Open Simulation Tab", AppWorkspace.simulation.icon),
-        (.library, "Open Library Document", AppWorkspace.library.icon)
-    ]
-    for (document, title, icon) in documentCommands {
-        commands.append(ShellCommand(id: "document.\(document.rawValue)", title: title,
-                                     category: "Document", icon: icon) {
-            openDocument(document, model: model)
-        })
-    }
-
     // Project
     commands.append(ShellCommand(id: "project.blank", title: "New Blank Project", category: "Project",
                                  icon: "plus.square") { model.newBlank() })
@@ -86,30 +69,33 @@ func buildCommands(model: Workspace) -> [ShellCommand] {
                                  icon: "shippingbox") { model.importComponentPackage() })
 
     // Simulation
-    commands.append(ShellCommand(id: "sim.run", title: "Run Simulation", category: "Simulation", icon: "play.fill",
-                                 shortcut: "⇧⌘R", enabled: model.state != "Compiling") { model.run() })
-    commands.append(ShellCommand(id: "sim.pause", title: "Pause Simulation", category: "Simulation", icon: "pause.fill",
-                                 enabled: model.state == "Running") { model.pause() })
-    commands.append(ShellCommand(id: "sim.resume", title: "Resume Simulation", category: "Simulation", icon: "play.fill",
-                                 enabled: model.state == "Paused") { model.resume() })
-    commands.append(ShellCommand(id: "sim.stop", title: "Stop Simulation", category: "Simulation", icon: "stop.fill",
-                                 enabled: model.state != "Stopped") { model.stop() })
-    commands.append(ShellCommand(id: "sim.reset", title: "Reset Simulation", category: "Simulation",
-                                 icon: "arrow.counterclockwise") { model.run() })
-    commands.append(ShellCommand(id: "sim.probe", title: model.simulationProbeVisible ? "Hide Live Probe Overlay" : "Show Live Probe Overlay",
-                                 category: "Simulation", icon: "scope",
-                                 enabled: !model.simulationProbeVisible || shell.workspace == .simulation) {
-        if !model.simulationProbeVisible && shell.workspace != .simulation {
-            shell.selectWorkspace(.simulation)
-        }
-        model.simulationProbeVisible.toggle()
-    })
-    commands.append(ShellCommand(id: "sim.waveforms", title: "Show Waveforms", category: "Simulation",
-                                 icon: "chart.xyaxis.line") { model.showBottomTab(.waveforms) })
-    commands.append(ShellCommand(id: "sim.log", title: "Show Simulation Log", category: "Simulation",
-                                 icon: "terminal") { model.showBottomTab(.simulation) })
-    commands.append(ShellCommand(id: "sim.serial", title: "Show Serial Monitor", category: "Simulation",
-                                 icon: "cable.connector") { model.showBottomTab(.serial) })
+    if model.canSimulate {
+        commands.append(ShellCommand(id: "sim.run", title: "Run Simulation", category: "Simulation", icon: "play.fill",
+                                     shortcut: "⇧⌘R", enabled: model.state != "Compiling") { model.run() })
+        commands.append(ShellCommand(id: "sim.pause", title: "Pause Simulation", category: "Simulation", icon: "pause.fill",
+                                     enabled: model.state == "Running") { model.pause() })
+        commands.append(ShellCommand(id: "sim.resume", title: "Resume Simulation", category: "Simulation", icon: "play.fill",
+                                     enabled: model.state == "Paused") { model.resume() })
+        commands.append(ShellCommand(id: "sim.stop", title: "Stop Simulation", category: "Simulation", icon: "stop.fill",
+                                     enabled: model.state != "Stopped") { model.stop() })
+        commands.append(ShellCommand(id: "sim.reset", title: "Reset Simulation", category: "Simulation",
+                                     icon: "arrow.counterclockwise",
+                                     enabled: model.state != "Compiling") { model.run() })
+        commands.append(ShellCommand(id: "sim.probe", title: model.simulationProbeVisible ? "Hide Live Probe Overlay" : "Show Live Probe Overlay",
+                                     category: "Simulation", icon: "scope",
+                                     enabled: !model.simulationProbeVisible || shell.workspace == .simulation) {
+            if !model.simulationProbeVisible && shell.workspace != .simulation {
+                model.openWorkspace(.simulation)
+            }
+            model.simulationProbeVisible.toggle()
+        })
+        commands.append(ShellCommand(id: "sim.waveforms", title: "Show Waveforms", category: "Simulation",
+                                     icon: "chart.xyaxis.line") { model.showBottomTab(.waveforms) })
+        commands.append(ShellCommand(id: "sim.log", title: "Show Simulation Log", category: "Simulation",
+                                     icon: "terminal") { model.showBottomTab(.simulation) })
+        commands.append(ShellCommand(id: "sim.serial", title: "Show Serial Monitor", category: "Simulation",
+                                     icon: "cable.connector") { model.showBottomTab(.serial) })
+    }
 
     // Panels
     commands.append(ShellCommand(id: "panel.left", title: "Toggle Browser Panel", category: "Panels",
@@ -248,7 +234,7 @@ func buildCommands(model: Workspace) -> [ShellCommand] {
     })
     commands.append(ShellCommand(id: "pcb.open3D", title: "PCB: Open 3D PCB", category: "PCB Layout",
                                  icon: AppWorkspace.board3D.icon, enabled: shell.workspace == .pcb) {
-        shell.selectWorkspace(.board3D)
+        model.openWorkspace(.board3D)
     })
     commands.append(ShellCommand(id: "pcb.detach",
                                  title: shell.isDetached(.pcb) ? "PCB: Attach to Workspace" : "PCB: Detach to Window",
@@ -359,8 +345,6 @@ func buildCommands(model: Workspace) -> [ShellCommand] {
     })
 
     // Library
-    commands.append(ShellCommand(id: "library.open", title: "Library: Open Library Document", category: "Library",
-                                 icon: "books.vertical") { model.showLibraryDocument() })
     commands.append(ShellCommand(id: "library.new", title: "Library: New Component…", category: "Library",
                                  icon: "plus.square") { model.editComponent() })
     commands.append(ShellCommand(id: "library.importCAD", title: "Library: Import KiCad / SnapEDA…", category: "Library",
@@ -371,14 +355,6 @@ func buildCommands(model: Workspace) -> [ShellCommand] {
                                  icon: "shippingbox") { model.importComponentPackage() })
 
     return commands
-}
-
-@MainActor
-private func openDocument(_ document: DesignDocumentKind, model: Workspace) {
-    switch document.workspace {
-    case .schematic, .pcb: model.revealEditor(document.workspace)
-    default: model.shell.openDocument(document)
-    }
 }
 
 // MARK: - Overlay

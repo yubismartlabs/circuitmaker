@@ -23,7 +23,7 @@ struct DesignBrowserView: View {
             PSHairline()
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    ForEach(DesignBrowserSection.allCases) { section in
+                    ForEach(DesignBrowserSection.allCases.filter { $0 != .simulation || model.canSimulate }) { section in
                         DesignBrowserSectionView(model: model, section: section) { component in
                             partEditor = component
                         }
@@ -180,7 +180,6 @@ private struct DesignBrowserSectionView: View {
     private var trailingText: String {
         switch section {
         case .project: return ""
-        case .electronics: return "\(model.circuit.parts.count) parts"
         case .schematics: return "\(document.sheets.count)"
         case .pcb: return "\(document.placements.count) placed"
         case .components: return "\(document.components.count)"
@@ -210,7 +209,6 @@ private struct DesignBrowserSectionView: View {
     private var sectionContent: some View {
         switch section {
         case .project: projectContent
-        case .electronics: electronicsContent
         case .schematics: schematicsContent
         case .pcb: pcbContent
         case .components: componentsContent
@@ -229,10 +227,10 @@ private struct DesignBrowserSectionView: View {
                    subtitle: model.folder?.path ?? "Not saved to a folder",
                    badge: model.hasUnsavedChanges ? "Edited" : nil, badgeColor: .orange,
                    selected: shell.workspace == .design && !model.pcbMode) {
-            shell.selectWorkspace(.design)
+            model.openWorkspace(.design)
         }
         .contextMenu {
-            Button("Open Project Workspace") { shell.selectWorkspace(.design) }
+            Button("Open Project Workspace") { model.openWorkspace(.design) }
             Button("Save Project") { model.save() }
             Button("Reveal in Finder") { model.revealInFinder() }
                 .disabled(model.folder == nil)
@@ -255,48 +253,6 @@ private struct DesignBrowserSectionView: View {
             } else {
                 ProgressView().controlSize(.mini).padding(.horizontal, 5)
             }
-        }
-    }
-
-    // MARK: Electronics Design
-
-    @ViewBuilder
-    private var electronicsContent: some View {
-        BrowserRow(icon: AppWorkspace.design.icon, title: "Electronics Design",
-                   subtitle: "\(model.circuit.parts.count) parts · \(model.circuit.wires.count) wires · \(model.files.count) firmware file\(model.files.count == 1 ? "" : "s")",
-                   selected: shell.workspace == .design) {
-            shell.selectWorkspace(.design)
-        }
-        .contextMenu {
-            Button("Open Electronics Design") { shell.selectWorkspace(.design) }
-            Button("Check Schematic") { model.checkSchematic() }
-            Button(model.pcbMode ? "Return to Circuit" : "Open Legacy PCB Editor") {
-                model.pcbMode.toggle()
-                shell.selectWorkspace(.design)
-            }
-            Divider()
-            Button("Open Component Builder…") { model.editComponent() }
-        }
-        BrowserRow(icon: AppWorkspace.schematic.icon, title: "Schematic",
-                   subtitle: "\(document.sheets.count) sheet\(document.sheets.count == 1 ? "" : "s") · \(document.components.count) components",
-                   selected: shell.workspace == .schematic) {
-            model.revealEditor(.schematic)
-        }
-        BrowserRow(icon: AppWorkspace.pcb.icon, title: "PCB Layout",
-                   subtitle: "\(document.placements.count) placed · \(document.traces.count) traces",
-                   badge: unplacedCount > 0 ? "\(unplacedCount) unplaced" : nil, badgeColor: .orange,
-                   selected: shell.workspace == .pcb) {
-            model.revealEditor(.pcb)
-        }
-        BrowserRow(icon: AppWorkspace.board3D.icon, title: "3D PCB",
-                   subtitle: "\(document.placements.count) parts · \(model.board3D.collisions.count) collision\(model.board3D.collisions.count == 1 ? "" : "s")",
-                   selected: shell.workspace == .board3D) {
-            shell.selectWorkspace(.board3D)
-        }
-        BrowserRow(icon: AppWorkspace.simulation.icon, title: "Simulation",
-                   subtitle: "\(model.state) · \(model.files.count) file\(model.files.count == 1 ? "" : "s")",
-                   selected: shell.workspace == .simulation) {
-            shell.selectWorkspace(.simulation)
         }
     }
 
@@ -720,27 +676,28 @@ private struct DesignBrowserSectionView: View {
                    subtitle: "\(model.state) · \(model.files.count) source file\(model.files.count == 1 ? "" : "s")",
                    badge: model.stale ? "Code changed" : nil, badgeColor: .orange,
                    selected: shell.workspace == .simulation) {
-            shell.selectWorkspace(.simulation)
+            model.openWorkspace(.simulation)
         }
         .contextMenu {
-            Button("Open Simulation") { shell.selectWorkspace(.simulation) }
-            Button("Run") { model.run() }.disabled(model.state == "Compiling")
+            Button("Open Simulation") { model.openWorkspace(.simulation) }
+            Button("Run") { model.run() }.disabled(!model.canSimulate || model.state == "Compiling")
             Button("Stop") { model.stop() }.disabled(model.state == "Stopped")
         }
         HStack(spacing: 2) {
-            PSIconButton(icon: "play.fill", title: "Run simulation", enabled: model.state != "Compiling") {
+            PSIconButton(icon: "play.fill", title: "Run simulation",
+                         enabled: model.canSimulate && model.state != "Compiling") {
                 model.run()
             }
             PSIconButton(icon: model.state == "Paused" ? "play.fill" : "pause.fill",
                          title: model.state == "Paused" ? "Resume simulation" : "Pause simulation",
-                         enabled: model.state == "Running" || model.state == "Paused") {
+                         enabled: model.canSimulate && (model.state == "Running" || model.state == "Paused")) {
                 if model.state == "Paused" { model.resume() } else { model.pause() }
             }
             PSIconButton(icon: "stop.fill", title: "Stop simulation", enabled: model.state != "Stopped") {
                 model.stop()
             }
             PSIconButton(icon: "arrow.counterclockwise", title: "Reset simulation",
-                         enabled: model.state != "Compiling") { model.run() }
+                         enabled: model.canSimulate && model.state != "Compiling") { model.run() }
             Spacer(minLength: 0)
         }
         .padding(.leading, 3).padding(.vertical, 1)
@@ -749,7 +706,7 @@ private struct DesignBrowserSectionView: View {
                    badge: model.simulationProbeVisible ? "On" : nil,
                    badgeColor: PSColor.accent,
                    selected: model.simulationProbeVisible) {
-            if !model.simulationProbeVisible { shell.selectWorkspace(.simulation) }
+            if !model.simulationProbeVisible { model.openWorkspace(.simulation) }
             model.simulationProbeVisible.toggle()
         }
         BrowserRow(icon: "chart.xyaxis.line", title: "Waveforms",
@@ -773,7 +730,7 @@ private struct DesignBrowserSectionView: View {
 
     private func bottomShown(_ tab: BottomPanelTab) -> Bool {
         let layout = shell.layout(for: shell.workspace)
-        return layout.bottomVisible && shell.resolvedBottomTab() == tab
+        return layout.bottomVisible && model.activeBottomTab == tab
     }
 
     // MARK: Firmware

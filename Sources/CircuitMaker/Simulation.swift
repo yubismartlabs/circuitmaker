@@ -90,6 +90,9 @@ final class SimulationWorker: @unchecked Sendable {
         return try JSONSerialization.data(withJSONObject: response["result"] ?? [:])
     }
     func start(hex: String, circuit: Circuit) async throws {
+        guard circuit.canSimulate else {
+            throw ToolError.message(circuit.simulationEligibility.message)
+        }
         let doc = try document(circuit)
         let spicePath = SpiceWorker.executable?.path ?? ""
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in

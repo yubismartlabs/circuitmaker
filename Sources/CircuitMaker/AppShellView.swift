@@ -2,9 +2,8 @@ import SwiftUI
 import AppKit
 import ECADCore
 
-/// Root window content: a compact native CAD shell with document tabs, a workspace
-/// switcher, a contextual ribbon, collapsible browser / inspector / output panels,
-/// and a command palette.
+/// Root window content: a compact native CAD shell with document tabs, a contextual
+/// ribbon, collapsible browser / inspector / output panels, and a command palette.
 struct AppShellView: View {
     @ObservedObject var model: Workspace
 
@@ -83,6 +82,7 @@ struct AppShellView: View {
         return HStack(spacing: 6) {
             if shell.isSectionVisible(.project) {
                 HStack(spacing: 2) {
+                    PSIconButton(icon: "house", title: "Welcome page") { model.showWelcome() }
                     PSToolMenu(icon: "plus.square", help: "New project") {
                         Button("Blank project") { model.newBlank() }
                         Divider()
@@ -98,7 +98,7 @@ struct AppShellView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 3) {
-                    ForEach(shell.openDocuments) { document in
+                    ForEach(shell.openDocuments.filter { $0 != .simulation || model.canSimulate }) { document in
                         documentTab(document)
                     }
                 }
@@ -133,10 +133,7 @@ struct AppShellView: View {
             canMoveLeft: model.shell.canMoveDocument(document, by: -1),
             canMoveRight: model.shell.canMoveDocument(document, by: 1),
             activate: {
-                switch document.workspace {
-                case .schematic, .pcb: openWorkspace(document.workspace)
-                default: model.shell.activateDocument(document)
-                }
+                model.openDocument(document)
             },
             close: { model.shell.closeDocument(document) },
             moveLeft: { model.shell.moveDocument(document, by: -1) },
@@ -157,7 +154,9 @@ struct AppShellView: View {
 
     private var addDocumentMenu: some View {
         let shell = model.shell
-        let available = DesignDocumentKind.allCases.filter { !shell.isDocumentOpen($0) }
+        let available = DesignDocumentKind.allCases.filter {
+            !shell.isDocumentOpen($0) && ($0 != .simulation || model.canSimulate)
+        }
         return Menu {
             if available.isEmpty {
                 Text("All documents are open")
@@ -211,7 +210,14 @@ struct AppShellView: View {
     @ViewBuilder
     private func toolbarSections() -> some View {
         let shell = model.shell
-        let visible = ToolbarSection.allCases.filter { $0 != .project && shell.isSectionVisible($0) }
+        let visible = ToolbarSection.allCases.filter { section in
+            guard section != .project, shell.isSectionVisible(section) else { return false }
+            switch section {
+            case .simulation: return model.canSimulate
+            case .workspace: return shell.workspace.detachableEditor != nil
+            default: return true
+            }
+        }
         if visible.isEmpty {
             HStack(spacing: 4) {
                 Text("All toolbar sections are hidden.")
@@ -252,7 +258,8 @@ struct AppShellView: View {
 
     private var simulationTools: some View {
         HStack(spacing: 2) {
-            PSIconButton(icon: "play.fill", title: "Run simulation (⇧⌘R)", enabled: model.state != "Compiling") {
+            PSIconButton(icon: "play.fill", title: "Run simulation (⇧⌘R)",
+                         enabled: model.canSimulate && model.state != "Compiling") {
                 model.run()
             }
             PSIconButton(icon: model.state == "Paused" ? "play.fill" : "pause.fill",
@@ -263,7 +270,8 @@ struct AppShellView: View {
             PSIconButton(icon: "stop.fill", title: "Stop simulation", enabled: model.state != "Stopped") {
                 model.stop()
             }
-            PSIconButton(icon: "arrow.counterclockwise", title: "Reset simulation", enabled: model.state != "Compiling") {
+            PSIconButton(icon: "arrow.counterclockwise", title: "Reset simulation",
+                         enabled: model.canSimulate && model.state != "Compiling") {
                 model.run()
             }
             HStack(spacing: 5) {
@@ -278,19 +286,15 @@ struct AppShellView: View {
         }
     }
 
+    @ViewBuilder
     private var workspaceTools: some View {
         let shell = model.shell
-        return HStack(spacing: 4) {
-            PSWorkspaceSwitcher(current: shell.workspace) { workspace in
-                openWorkspace(workspace)
-            }
-            if let kind = shell.workspace.detachableEditor {
-                let detached = shell.isDetached(kind)
-                PSIconButton(icon: detached ? "pip.enter" : "macwindow.on.rectangle",
-                             title: detached ? "Attach \(kind.title) to workspace" : "Detach \(kind.title) to its own window",
-                             selected: detached) {
-                    model.toggleDetached(kind)
-                }
+        if let kind = shell.workspace.detachableEditor {
+            let detached = shell.isDetached(kind)
+            PSIconButton(icon: detached ? "pip.enter" : "macwindow.on.rectangle",
+                         title: detached ? "Attach \(kind.title) to workspace" : "Detach \(kind.title) to its own window",
+                         selected: detached) {
+                model.toggleDetached(kind)
             }
         }
     }
@@ -384,7 +388,7 @@ struct AppShellView: View {
                 if let definition = model.importCAD() { model.editComponent(definition) }
             }
             PSIconButton(icon: "books.vertical", title: "Return to Electronics Design") {
-                openWorkspace(.design)
+                model.openWorkspace(.design)
             }
         }
     }
@@ -619,9 +623,11 @@ struct AppShellView: View {
                     .help("Bring detached editor forward")
                 }
                 if model.installing { ProgressView().controlSize(.mini) }
-                HStack(spacing: 5) {
-                    Circle().fill(simulationColor).frame(width: 6, height: 6)
-                    Text(model.state).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                if model.canSimulate {
+                    HStack(spacing: 5) {
+                        Circle().fill(simulationColor).frame(width: 6, height: 6)
+                        Text(model.state).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    }
                 }
             }
             .padding(.horizontal, 10).frame(height: 23)
@@ -663,17 +669,11 @@ struct AppShellView: View {
     // MARK: - Actions
 
     private func openWorkspace(_ workspace: AppWorkspace) {
-        switch workspace {
-        case .schematic, .pcb: model.revealEditor(workspace)
-        default: model.shell.selectWorkspace(workspace)
-        }
+        model.openWorkspace(workspace)
     }
 
     private func openDocument(_ document: DesignDocumentKind) {
-        switch document.workspace {
-        case .schematic, .pcb: model.revealEditor(document.workspace)
-        default: model.shell.openDocument(document)
-        }
+        model.openDocument(document)
     }
 }
 
@@ -760,7 +760,7 @@ struct ToolbarCustomizer: View {
                 .font(.system(size: 10.5)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 5) {
-                ForEach(ToolbarSection.allCases) { section in
+                ForEach(ToolbarSection.allCases.filter { $0 != .simulation || model.canSimulate }) { section in
                     Toggle(isOn: Binding(get: { shell.isSectionVisible(section) },
                                          set: { shell.setSection(section, visible: $0) })) {
                         Text(section.title).font(.system(size: 11.5))

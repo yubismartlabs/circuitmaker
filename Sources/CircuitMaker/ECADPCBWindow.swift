@@ -67,7 +67,7 @@ struct PCBContextBar: View {
                 PSIconButton(icon: "plus.magnifyingglass", title: "Zoom in") { session.zoomRequest += 1 }
                 PSIconButton(icon: "arrow.up.left.and.arrow.down.right", title: "Fit board (⌘0)") { session.fitRequest += 1 }
                 PSIconButton(icon: "scope", title: "Zoom to selection", enabled: !session.effectiveSelection.isEmpty) { session.zoomToSelectionRequest += 1 }
-                PSIconButton(icon: "cube", title: "Open 3D Board") { model.shell.selectWorkspace(.board3D) }
+                PSIconButton(icon: "cube", title: "Open 3D Board") { model.openWorkspace(.board3D) }
                 PSIconButton(icon: "macwindow.on.rectangle", title: "Detach PCB layout to its own window") { model.detach(.pcb) }
         }
     }

@@ -4,11 +4,14 @@ import UniformTypeIdentifiers
 import ECADCore
 
 @MainActor final class Workspace: ObservableObject {
-    @Published var name = "Blink"
+    @Published var name = "Untitled"
     @Published var folder: URL?
-    @Published var files: [String: String] = ["Blink.ino": Example.blink.code]
-    @Published var selectedFile = "Blink.ino"
-    @Published var circuit = Circuit.example()
+    @Published var files: [String: String] = BlankProject.files
+    @Published var selectedFile = BlankProject.fileName
+    @Published var circuit = BlankProject.circuit {
+        didSet { simulationAvailabilityChanged() }
+    }
+    @Published var showingWelcome = true
     @Published var selection: String?
     @Published var pendingPin: String?
     @Published var mode = "Select" {
@@ -82,7 +85,61 @@ import ECADCore
         savedCircuit = circuit
         resetSyncBaseline()
         detachedWindows.attach(model: self)
+        self.shell.reconcileSimulationAvailability(canSimulate: canSimulate)
         logSim("Project \(name) ready")
+    }
+
+    // MARK: Simulation eligibility
+
+    var simulationEligibility: SimulationEligibility { circuit.simulationEligibility }
+    var canSimulate: Bool { simulationEligibility.isAvailable }
+    var simulationUnavailableReason: String { simulationEligibility.message }
+
+    /// Stops a live run and removes Simulation navigation when the circuit no
+    /// longer contains only components the simulator can run.
+    private func simulationAvailabilityChanged() {
+        let available = canSimulate
+        shell.reconcileSimulationAvailability(canSimulate: available)
+        if !available {
+            simulationProbeVisible = false
+            if state == "Running" || state == "Paused" || state == "Compiling" {
+                stop()
+            }
+        }
+    }
+
+    /// Switches to a workspace through the single navigation path, respecting
+    /// simulation eligibility and dismissing the welcome page.
+    func openWorkspace(_ workspace: AppWorkspace) {
+        guard workspace != .simulation || canSimulate else {
+            error = simulationUnavailableReason
+            return
+        }
+        showingWelcome = false
+        switch workspace {
+        case .schematic, .pcb: revealEditor(workspace)
+        default: shell.selectWorkspace(workspace)
+        }
+    }
+
+    /// Opens (or activates) a document tab, respecting simulation eligibility.
+    func openDocument(_ document: DesignDocumentKind) {
+        guard document != .simulation || canSimulate else {
+            error = simulationUnavailableReason
+            return
+        }
+        showingWelcome = false
+        switch document.workspace {
+        case .schematic, .pcb: revealEditor(document.workspace)
+        default: shell.openDocument(document)
+        }
+    }
+
+    /// Returns to the welcome page, prompting to save pending edits first.
+    func showWelcome() {
+        guard confirmLeaving() else { return }
+        stop()
+        showingWelcome = true
     }
     /// Resets editor presentation state after the document is replaced (new/open project).
     func resetEditors() {
@@ -96,6 +153,7 @@ import ECADCore
         pcb.fitRequest += 1
         pcb.issueFilter = nil
         board3D.resetForDocument()
+        simulationProbeVisible = false
         detachedWindows.syncTitles()
     }
     // MARK: Workspace-level commands
@@ -109,8 +167,8 @@ import ECADCore
     var canUndoActive: Bool { usesECADHistory ? ecad.canUndo : canUndo }
     var canRedoActive: Bool { usesECADHistory ? ecad.canRedo : canRedo }
     var hasUnsavedChanges: Bool {
-        let filesChanged = savedFiles.map { $0 != files } ?? (files != ["Blink.ino": Example.blink.code])
-        let circuitChanged = savedCircuit.map { $0 != circuit } ?? false
+        let filesChanged = savedFiles.map { $0 != files } ?? (files != BlankProject.files)
+        let circuitChanged = savedCircuit.map { $0 != circuit } ?? (circuit != BlankProject.circuit)
         return filesChanged || circuitChanged || savedECAD != ecad.document
     }
     func workspaceUndo() {
@@ -162,6 +220,11 @@ import ECADCore
     }
     /// Brings the detached window forward if open, otherwise switches to the integrated workspace.
     func revealEditor(_ workspace: AppWorkspace) {
+        guard workspace != .simulation || canSimulate else {
+            error = simulationUnavailableReason
+            return
+        }
+        showingWelcome = false
         if let kind = workspace.detachableEditor, shell.isDetached(kind) {
             detachedWindows.bringForward(kind)
         }
@@ -170,6 +233,7 @@ import ECADCore
     // MARK: Schematic placement helpers
 
     func armSchematicPlacement(kind: PartKind? = nil, definition: ComponentDefinition? = nil) {
+        showingWelcome = false
         schematic.pendingKind = kind
         schematic.pendingDefinition = definition
         schematic.tool = .place
@@ -249,11 +313,34 @@ import ECADCore
 
     // MARK: Cross-probing and navigation helpers
 
+    /// Bottom panel tabs that apply to the active workspace and current circuit.
+    func supportedBottomTabs(for workspace: AppWorkspace? = nil) -> [BottomPanelTab] {
+        let workspace = workspace ?? shell.workspace
+        return workspace.bottomTabs.filter { modelAllows(tab: $0) }
+    }
+
+    private func modelAllows(tab: BottomPanelTab) -> Bool {
+        !tab.requiresSimulation || canSimulate
+    }
+
+    /// Resolves the visible bottom panel tab, falling back to a supported tab if
+    /// the previously selected one is simulation-only and simulation is unavailable.
+    var activeBottomTab: BottomPanelTab {
+        let workspace = shell.workspace
+        let resolved = shell.resolvedBottomTab(for: workspace)
+        if modelAllows(tab: resolved), workspace.bottomTabs.contains(resolved) { return resolved }
+        return supportedBottomTabs(for: workspace).first ?? .console
+    }
+
     func showBottomTab(_ tab: BottomPanelTab) {
+        if tab.requiresSimulation && !canSimulate {
+            error = simulationUnavailableReason
+            return
+        }
         if !shell.workspace.bottomTabs.contains(tab) {
             switch tab {
             case .waveforms, .simulation: shell.selectWorkspace(.simulation)
-            default: break
+            default: return
             }
         }
         shell.updateLayout { $0.bottomVisible = true; $0.bottomTab = tab.rawValue }
@@ -288,6 +375,7 @@ import ECADCore
     func openSourceFile(_ file: String) {
         guard files[file] != nil else { return }
         selectedFile = file
+        showingWelcome = false
         shell.selectWorkspace(.design)
         if layout == "Circuit" { layout = "Split" }
     }
@@ -296,6 +384,7 @@ import ECADCore
         NSWorkspace.shared.activateFileViewerSelecting([folder])
     }
     func showLibraryDocument() {
+        showingWelcome = false
         shell.openDocument(.library)
         markLibraryViewed()
     }
@@ -347,14 +436,14 @@ import ECADCore
     }
 
     func showERC() {
-        shell.selectWorkspace(.schematic)
+        openWorkspace(.schematic)
         showBottomTab(.erc)
         let count = ECADERC.check(ecad.snapshot).count
         schematic.status = count == 0 ? "ERC clean" : "ERC: \(count) issue\(count == 1 ? "" : "s")"
     }
 
     func showDRC() {
-        if shell.workspace != .pcb { shell.selectWorkspace(.pcb) }
+        if shell.workspace != .pcb { openWorkspace(.pcb) }
         showBottomTab(.drc)
         pcb.changed(ecad)
         pcb.status = pcb.issues.isEmpty ? "Design rules clean" : "DRC: \(pcb.issues.count) issue\(pcb.issues.count == 1 ? "" : "s")"
@@ -497,6 +586,7 @@ import ECADCore
         selection = part.id; mode = "Select"
     }
     func editComponent(_ definition: ComponentDefinition? = nil) {
+        showingWelcome = false
         if let definition { builder = definition }
         else {
             builder = ComponentDefinition(id: UUID().uuidString, version: "1.0.0", name: "New component",
@@ -771,6 +861,7 @@ import ECADCore
         guard confirmLeaving() else { return }
         stop(); name = example.rawValue.replacingOccurrences(of: " ", with: "_")
         folder = nil; selectedFile = name + ".ino"; files = [selectedFile: example.code]
+        showingWelcome = false
         circuit = example.circuit
         resetECADFromCircuit()
         selection = nil; pendingPin = nil; past = []; future = []; historyChanged()
@@ -783,9 +874,10 @@ import ECADCore
     func newBlank() {
         guard confirmLeaving() else { return }
         stop()
-        name = "Untitled"; folder = nil; selectedFile = "Untitled.ino"
-        files = [selectedFile: "void setup() {\n}\n\nvoid loop() {\n}\n"]
-        circuit = Circuit(parts: [Part(.uno, x: 210, y: 180)], wires: [])
+        name = "Untitled"; folder = nil; selectedFile = BlankProject.fileName
+        files = BlankProject.files
+        showingWelcome = false
+        circuit = BlankProject.circuit
         resetECADFromCircuit()
         selection = nil; pendingPin = nil; past = []; future = []; historyChanged()
         savedFiles = files; savedCircuit = circuit
@@ -807,12 +899,19 @@ import ECADCore
               ["h","cpp","c","ino","hpp"].contains(URL(fileURLWithPath: filename).pathExtension),
               files[filename] == nil else { error = "Choose a unique source filename."; return }
         files[filename] = ""; selectedFile = filename
+        showingWelcome = false
+        shell.selectWorkspace(.design)
     }
     func open() {
         guard confirmLeaving() else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        openProject(at: url)
+    }
+    /// Opens a sketch folder. Sketch folders without CircuitMaker metadata start
+    /// with an empty circuit rather than a preselected Arduino Uno.
+    func openProject(at url: URL) {
         do {
             let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
             var source: [String: String] = [:]
@@ -826,7 +925,7 @@ import ECADCore
             let metadata = url.appendingPathComponent(".circuitmaker/circuit.json")
             var doc = FileManager.default.fileExists(atPath: metadata.path)
                 ? try JSONDecoder().decode(Circuit.self, from: Data(contentsOf: metadata))
-                : Circuit(parts: [Part(.uno, x: 210, y: 180)], wires: [])
+                : Circuit()
             guard doc.version == 1 else { throw ToolError.message("Unsupported circuit format version.") }
             guard Set(doc.parts.map(\.id)).count == doc.parts.count,
                   Set(doc.wires.map(\.id)).count == doc.wires.count else {
@@ -844,9 +943,21 @@ import ECADCore
             output = "Opened \(name).\n"; serial = ""
             savedFiles = files; savedCircuit = circuit
             savedECAD = ecad.document
+            showingWelcome = false
+            shell.recordRecentProject(url, name: name)
             resetEditors()
             logSim("Opened \(name)")
         } catch { self.error = error.localizedDescription }
+    }
+    func openRecent(_ recent: RecentProject) {
+        guard confirmLeaving() else { return }
+        let url = URL(fileURLWithPath: recent.path, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            shell.removeRecentProject(recent)
+            error = "The project folder “\(recent.path)” is no longer available."
+            return
+        }
+        openProject(at: url)
     }
     func save() {
         if folder == nil {
@@ -867,12 +978,13 @@ import ECADCore
         do {
             try write(to: folder); output += "Saved \(name).\n"
             savedFiles = files; savedCircuit = circuit; savedECAD = ecad.document
+            shell.recordRecentProject(folder, name: name)
         }
         catch { self.error = error.localizedDescription }
     }
     private func confirmLeaving() -> Bool {
-        let changed = savedFiles.map { $0 != files } ?? (files != ["Blink.ino": Example.blink.code])
-        let circuitChanged = savedCircuit.map { $0 != circuit } ?? false
+        let changed = savedFiles.map { $0 != files } ?? (files != BlankProject.files)
+        let circuitChanged = savedCircuit.map { $0 != circuit } ?? (circuit != BlankProject.circuit)
         guard changed || circuitChanged || savedECAD != ecad.document else { return true }
         let alert = NSAlert()
         alert.messageText = "Save changes to \(name)?"
@@ -958,6 +1070,12 @@ import ECADCore
     }
     func run() {
         stop()
+        guard canSimulate else {
+            error = simulationUnavailableReason
+            output += simulationUnavailableReason + "\n"
+            logSim("Simulation unavailable: \(simulationUnavailableReason)")
+            return
+        }
         guard Toolchain.installed else { error = "Install the Arduino toolchain in Settings first."; return }
         let token = UUID(); generation = token
         state = "Compiling"; stale = false; serial = ""; warnings = []; levels = [:]

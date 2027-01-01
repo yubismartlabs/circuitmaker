@@ -15,7 +15,8 @@ final class CanvasCamera {
 enum AppWorkspace: String, CaseIterable, Identifiable, Codable {
     case design, schematic, pcb, board3D, simulation, library
 
-    /// Workspaces shown in the workspace switcher and reachable with ⌘1–⌘5.
+    /// Workspaces reachable from the Workspace menu, ⌘1–⌘5, and command palette.
+    /// Document tabs are the window's single navigation path.
     static let primaryWorkspaces: [AppWorkspace] = [.design, .schematic, .pcb, .board3D, .simulation]
 
     var id: String { rawValue }
@@ -123,17 +124,17 @@ enum DesignDocumentKind: String, CaseIterable, Identifiable, Codable {
     var icon: String { workspace.icon }
 }
 
-/// Top-level groups in the hierarchical design browser.
+/// Top-level groups in the hierarchical design browser. Workspace navigation lives
+/// in the document tabs rather than being repeated as browser rows.
 enum DesignBrowserSection: String, CaseIterable, Identifiable, Codable {
-    case project, electronics, schematics, pcb, components, libraries, manufacturing, simulation, firmware
+    case project, schematics, pcb, components, libraries, manufacturing, simulation, firmware
 
-    static let defaultExpanded: Set<DesignBrowserSection> = [.project, .electronics, .schematics, .pcb, .components]
+    static let defaultExpanded: Set<DesignBrowserSection> = [.project, .schematics, .pcb, .components]
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .project: return "Project"
-        case .electronics: return "Electronics Design"
         case .schematics: return "Schematics"
         case .pcb: return "PCB Layouts"
         case .components: return "Components"
@@ -146,7 +147,6 @@ enum DesignBrowserSection: String, CaseIterable, Identifiable, Codable {
     var icon: String {
         switch self {
         case .project: return "folder"
-        case .electronics: return "cpu"
         case .schematics: return "point.3.connected.trianglepath.dotted"
         case .pcb: return "square.stack.3d.up"
         case .components: return "square.on.square"
@@ -156,6 +156,15 @@ enum DesignBrowserSection: String, CaseIterable, Identifiable, Codable {
         case .firmware: return "chevron.left.forwardslash.chevron.right"
         }
     }
+}
+
+/// A project folder recorded for the welcome page. Stored by the shell model so
+/// tests can isolate it with their own UserDefaults suite.
+struct RecentProject: Codable, Identifiable, Equatable {
+    var path: String
+    var name: String
+    var lastOpened: Date
+    var id: String { path }
 }
 
 enum DetachedEditorKind: String, CaseIterable, Identifiable {
@@ -210,6 +219,13 @@ enum SidebarTab: String, CaseIterable, Identifiable {
 enum BottomPanelTab: String, CaseIterable, Identifiable {
     case console, build, erc, drc, simulation, waveforms, serial, manufacturing
     var id: String { rawValue }
+    /// Simulation output panels are unavailable until the circuit can simulate.
+    var requiresSimulation: Bool {
+        switch self {
+        case .simulation, .waveforms, .serial: return true
+        default: return false
+        }
+    }
     var title: String {
         switch self {
         case .console: return "Console"
@@ -244,7 +260,7 @@ enum ToolbarSection: String, CaseIterable, Identifiable {
         case .project: return "Project"
         case .edit: return "Undo / Redo"
         case .simulation: return "Simulation Controls"
-        case .workspace: return "Workspaces"
+        case .workspace: return "Detached Editor"
         case .commands: return "Editor Commands"
         case .view: return "Panels & Display"
         }
@@ -292,9 +308,12 @@ struct PanelLayout: Codable, Equatable {
     var expandedBrowserSections: Set<String> = Set(DesignBrowserSection.defaultExpanded.map(\.rawValue))
     var paletteVisible = false
     var toolbarCustomizerVisible = false
+    var recentProjects: [RecentProject] = []
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private static let storageKey = "CircuitMaker.workspace.shell.v2"
+    @ObservationIgnored private static let recentKey = "CircuitMaker.workspace.recent.v1"
+    private static let recentLimit = 8
 
     private struct Persisted: Codable {
         var workspace: String
@@ -307,6 +326,10 @@ struct PanelLayout: Codable, Equatable {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        if let data = defaults.data(forKey: Self.recentKey),
+           let recent = try? JSONDecoder().decode([RecentProject].self, from: data) {
+            recentProjects = Array(recent.prefix(Self.recentLimit))
+        }
         guard let data = defaults.data(forKey: Self.storageKey),
               let saved = try? JSONDecoder().decode(Persisted.self, from: data) else { return }
         let savedWorkspace = AppWorkspace(rawValue: saved.workspace) ?? .design
@@ -465,6 +488,45 @@ struct PanelLayout: Codable, Equatable {
             self.workspace = workspace; changed = true
         }
         if changed { persist() }
+    }
+
+    /// Removes the Simulation tab and leaves the Simulation workspace when the
+    /// current circuit has no components the simulator can run.
+    func reconcileSimulationAvailability(canSimulate: Bool) {
+        guard !canSimulate else { return }
+        var changed = false
+        if openDocuments.contains(.simulation) {
+            openDocuments.removeAll { $0 == .simulation }
+            changed = true
+        }
+        if workspace == .simulation {
+            workspace = .design
+            changed = true
+        }
+        if changed { persist() }
+    }
+
+    // MARK: Recent projects
+
+    func recordRecentProject(_ url: URL, name: String) {
+        let path = url.standardizedFileURL.path
+        recentProjects.removeAll { $0.path == path }
+        recentProjects.insert(RecentProject(path: path, name: name, lastOpened: Date()), at: 0)
+        if recentProjects.count > Self.recentLimit {
+            recentProjects.removeLast(recentProjects.count - Self.recentLimit)
+        }
+        persistRecents()
+    }
+
+    func removeRecentProject(_ recent: RecentProject) {
+        recentProjects.removeAll { $0.path == recent.path }
+        persistRecents()
+    }
+
+    private func persistRecents() {
+        if let data = try? JSONEncoder().encode(recentProjects) {
+            defaults.set(data, forKey: Self.recentKey)
+        }
     }
 
     // MARK: Ribbon & browser disclosure

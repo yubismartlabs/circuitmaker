@@ -372,35 +372,6 @@ struct PSContextBar<Content: View>: View {
     }
 }
 
-// MARK: - Workspace switcher
-
-struct PSWorkspaceSwitcher: View {
-    let current: AppWorkspace
-    let select: (AppWorkspace) -> Void
-    var body: some View {
-        HStack(spacing: 1) {
-            ForEach(AppWorkspace.primaryWorkspaces) { ws in
-                Button { select(ws) } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: ws.icon).font(.system(size: 11.5, weight: .medium))
-                        Text(ws.compactTitle).font(.system(size: 11, weight: .medium))
-                    }
-                    .padding(.horizontal, 8).frame(height: 26)
-                    .foregroundStyle(current == ws ? Color.white : Color.primary.opacity(0.82))
-                    .background(current == ws ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(ws.title)
-            }
-        }
-        .padding(2)
-        .background(Color(nsColor: PSColor.well), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
-        .fixedSize(horizontal: true, vertical: false)
-    }
-}
-
 // MARK: - AppKit bridges
 
 /// Draggable panel divider. `vertical` handles sit between columns (resize width); `horizontal`

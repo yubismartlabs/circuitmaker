@@ -10,14 +10,20 @@ and manufacturing pipeline intact.
 - **One project, many views.** A project owns one canonical `ECADDocument` (`ECADProjectStore`)
   plus the legacy Arduino circuit/firmware document. Schematic, PCB, 3D, and manufacturing views
   are workspaces over that data, never separate copies.
-- **Document tabs + workspace switcher.** The top of the window identifies *what* is open
-  (document tabs) and *how* it is being edited (workspace tabs). Switching workspace never
-  leaves the main window unless the user explicitly detaches Schematic or PCB.
+- **Document tabs as the single navigation path.** The top of the window identifies *what*
+  is open and *how* it is being edited (document tabs for Project, Schematic, PCB, 3D PCB,
+  Simulation and Library). Duplicate toolbar/browser/ribbon workspace switchers are removed.
+  Switching workspace never leaves the main window unless the user explicitly detaches
+  Schematic or PCB.
+- **Welcome start page.** Launch opens a Fusion-style start page with New Blank Project,
+  Open, recent projects and explicit templates. Blank projects have an empty circuit and empty
+  sketch; templates remain available as starting points.
 - **Contextual ribbon, not a dashboard.** Commands are grouped by the active workspace and are
   only shown when they apply. Every command performs real work; disabled commands state why.
 - **Browser is the design tree.** The left panel is one expandable hierarchy of the real project
-  (Project, Electronics Design, Schematics, PCB Layouts, Components, Libraries, Manufacturing,
-  Simulation, Firmware), with context menus for open/rename/place/visibility/inspect actions.
+  (Project, Schematics, PCB Layouts, Components, Libraries, Manufacturing, Simulation,
+  Firmware), with context menus for open/rename/place/visibility/inspect actions. Simulation
+  appears only when the circuit contains components the simulator can run.
 - **Explicit schematic → PCB synchronization.** Logical edits (components, values, footprints,
   nets) are compared against the last synchronized baseline. The PCB workspace surfaces pending
   changes and conflicts, and applies them with an explicit review step that preserves placement
@@ -32,8 +38,7 @@ and manufacturing pipeline intact.
 │ [traffic lights]  Project ▾  Open  Save │ Document tabs: Project • Schematic  │  Row 1 (38 pt)
 │                                           PCB • 3D PCB • Library  +          │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ Workspaces: Electronics Design | Schematic | PCB Layout | 3D PCB | Simulation │  Row 2 (34 pt)
-│                                         Undo Redo   Sim state   Panels ⌘K     │
+│ Edit/Simulation/Commands/View tools   Panels ⌘K   (no duplicate switcher)    │  Row 2 (34 pt)
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Contextual ribbon: grouped commands for the active workspace                 │  Row 3 (54 pt, collapsible)
 ├──────────────┬───────────────────────────────────────────────┬───────────────┤
@@ -56,7 +61,7 @@ and manufacturing pipeline intact.
 | Schematic | Schematic | project has unsaved changes |
 | PCB Layout | PCB Layout | project has unsaved changes |
 | 3D PCB | 3D PCB | project has unsaved changes |
-| Simulation | Simulation | project has unsaved changes |
+| Simulation | Simulation (when circuit can simulate) | project has unsaved changes |
 | Library | Library | local library / project changes |
 
 - Opening a document appends it to the tab strip (if not already open) and activates it.
@@ -68,16 +73,21 @@ and manufacturing pipeline intact.
 
 ### Workspaces
 
-1. **Electronics Design** — breadboard/circuit + firmware split view, simulation run controls,
-   component placement, legacy PCB toggle.
+1. **Electronics Design** — breadboard/circuit + firmware split view, component placement,
+   legacy PCB toggle, and simulation run controls when the circuit can simulate.
 2. **Schematic** — schematic canvas, sheets, wiring, annotations, ERC.
 3. **PCB Layout** — board canvas, placement, interactive routing, autoroute, pours, outline,
    keepouts, dimensions, DRC, sync review.
 4. **3D PCB** — SceneKit board view, camera modes (orbit/pan/zoom), section view, visibility,
    enclosure, export.
 5. **Simulation** — live circuit canvas, run controls, probe overlay, waveforms, serial monitor.
-6. **Library** (document workspace, not in the workspace switcher) — searchable built-in/custom
+6. **Library** (document workspace, not in `primaryWorkspaces`) — searchable built-in/custom
    library with part details, placement, and Component Builder integration.
+
+Simulation navigation, controls and actions are gated by `Circuit.simulationEligibility`:
+built-in parts and custom components with a non-empty script or SPICE binding are supported;
+breadboards are ignored for eligibility; empty circuits and unsupported components hide the
+Simulation workspace, tab, menus, browser section, bottom-panel simulation tabs and commands.
 
 ## 3. Shell Architecture
 
@@ -91,15 +101,14 @@ and manufacturing pipeline intact.
   command palette and customizer flags stay and keep their persistence.
 
 `AppWorkspace` adds `.library` and renames display titles: `Electronics Design`, `Schematic`,
-`PCB Layout`, `3D PCB`, `Simulation`, `Library`. `primaryWorkspaces` drives the workspace
-switcher, keyboard shortcuts ⌘1–⌘5, and menu commands.
+`PCB Layout`, `3D PCB`, `Simulation`, `Library`. `primaryWorkspaces` drives the keyboard shortcuts ⌘1–⌘5, Workspace menu commands and palette
+entries; document tabs remain the window's single workspace navigation path.
 
 ## 4. Design Browser
 
 One expandable tree (`DesignBrowserView`) replaces the tabbed sidebar:
 
 - **Project** — project name and folder; actions: Save, Reveal in Finder (when saved).
-- **Electronics Design** — design summary (parts, wires, firmware files); opens the workspace.
 - **Schematics** — sheet hierarchy (nested child sheets) and components on the active sheet;
   context actions: Open, Rename Sheet…, Delete Sheet (non-root), Show in PCB, Edit Footprint….
 - **PCB Layouts** — Board (opens PCB); nested Layers (visibility checkbox + active layer),
@@ -112,7 +121,8 @@ One expandable tree (`DesignBrowserView`) replaces the tabbed sidebar:
   drag payloads unchanged; actions: New Component…, Import KiCad/SnapEDA…, Import Component
   Package…, Edit in Builder…, Export Package…, Show Library document.
 - **Manufacturing** — export actions (Fabrication Files, BOM, USDZ, OBJ) and last export status.
-- **Simulation** — live state, Run/Pause/Stop/Reset, simulation log and serial monitor openers.
+- **Simulation** — shown only when the circuit can simulate; live state, Run/Pause/Stop/Reset,
+  simulation log and serial monitor openers.
 - **Firmware** — source files; click opens firmware/project workspace with the file selected;
   actions: Open, New Source File….
 
@@ -125,7 +135,8 @@ project/edit/simulation/view controls from the previous toolbar remain available
 (and stay governed by `ToolbarSection` customization).
 
 - **Electronics Design**: Firmware (New File, Build & Run), Breadboard (Place, Check, Layout
-  modes, Legacy PCB toggle), Simulation (Run/Pause/Stop/Reset), View (Schematic, PCB, 3D).
+  modes, Legacy PCB toggle), and Simulation (Run/Pause/Stop/Reset) only when the circuit can
+  simulate. Workspace navigation stays in the document tabs.
 - **Schematic**: Place (Component, Wire, Bus, Bus Entry, Junction, Net Label, Power, Ground,
   Sheet Port, Sheet, Text), Edit (Annotate, Undo/Redo), Inspect (ERC, Rename/Rules via ERC
   panel), View (fit/zoom/selection/grid/snap/markers), Transfer (Update PCB…, Open PCB,
@@ -181,7 +192,9 @@ New pure engine in `ECADCore/ECADSync.swift`:
 
 - Simulation ribbon exposes Run controls, a live Probe overlay in the simulation workspace
   (real `levels` data), a Waveforms bottom-panel tab plotting recorded level history
-  (`waveformHistory`), simulation log, and serial monitor.
+  (`waveformHistory`), simulation log, and serial monitor. All of these surfaces and actions
+  are only available for circuits with at least one simulatable component and no unsupported
+  components.
 - Firmware files are reachable from the browser and open in the Electronics Design workspace
   code editor; existing compilation/flash flow is unchanged.
 - Library document workspace provides the full-width library browsing/editing experience using

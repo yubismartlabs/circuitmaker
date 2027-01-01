@@ -9,9 +9,11 @@ pours, a grid autorouter, 3D preview and fabrication export. See
 [Components, schematics and PCB design](COMPONENTS_AND_PCB.md) for the
 builder, simulation, and fabrication workflows.
 
-The shell follows a Fusion Electronics-style workflow: document tabs for open
-documents, a workspace switcher, a contextual ribbon per workspace, a
-hierarchical design browser, a selection inspector and an output panel.
+The shell follows a Fusion Electronics-style workflow: document tabs as the
+single navigation path between workspaces, a contextual ribbon per workspace,
+a hierarchical design browser, a selection inspector and an output panel.
+A start page on launch offers a blank project, Open, recent projects, and
+ready-to-run templates.
 
 ## Build
 
@@ -37,39 +39,49 @@ alongside changes to the TypeScript source.
 
 1. Open Settings and click **Install Toolchain**. This downloads Arduino CLI
    and the pinned Arduino AVR core into Application Support.
-2. Start with the included Blink project or choose another example from New.
-3. Select Run to compile and execute the sketch. Use Wire to connect pins,
-   Select to move parts, and Interact to press buttons.
+2. From the welcome page, start a **New Blank Project** (an empty circuit and
+   empty sketch), open a sketch folder, reopen a recent project, or choose a
+   template such as Blink.
+3. Add the parts you need from the Libraries browser, then select Run to
+   compile and execute the sketch. Use Wire to connect pins, Select to move
+   parts, and Interact to press buttons.
 4. Save to create an ordinary Arduino sketch folder. Circuit metadata lives
    in `.circuitmaker/circuit.json`.
 
 ## Workspaces and navigation
 
-- The top row holds project controls and document tabs (Project, Schematic,
-  PCB, 3D PCB, Simulation, Library). Tabs show an unsaved dot and persist
-  across launches; the Project tab is pinned. Drag tabs to reorder them (or use
-  the tab context menu) and close a tab from its close button or **Workspace >
-  Close Active Document Tab**. A dot on the Library tab also shows local
-  library updates since it was last viewed.
-- The second row switches workspaces: Electronics Design, Schematic, PCB
-  Layout, 3D PCB and Simulation (⌘1–⌘5), alongside quick undo/redo, simulation
-  and panel controls. Library opens as a document workspace from the Libraries
-  browser section or **Workspace > Library**. Switching workspace stays in the
-  main window; detach Schematic or PCB from the ribbon, Command Palette, or
-  Workspace menu for a separate window.
+- The top row holds project controls and the document tabs (Project, Schematic,
+  PCB, 3D PCB, Simulation, Library). These tabs are the single navigation path
+  between workspaces. Tabs show an unsaved dot and persist across launches;
+  the Project tab is pinned. Drag tabs to reorder them (or use the tab context
+  menu) and close a tab from its close button or **Workspace > Close Active
+  Document Tab**. The Home button returns to the welcome page. A dot on the
+  Library tab also shows local library updates since it was last viewed.
+- The toolbar below holds quick edit, simulation, detach, command and panel
+  controls, with no duplicate workspace switcher. **Workspace** menu
+  shortcuts (⌘1–⌘5), **Workspace > Library**, and the Command Palette (⌘K)
+  open the same document tabs. Switching workspace stays in the main window;
+  detach Schematic or PCB from the ribbon, Command Palette, or Workspace menu
+  for a separate window.
 - The contextual ribbon (⌥⌘R to show or hide) holds the commands for the active
   workspace: placement, routing, checks, view, transfer, simulation and export.
-  ⌘K opens the command palette for workspaces, document tabs, tools, checks,
-  sync and export commands.
-- The **Design Browser** on the left is the design tree: Project, Electronics
-  Design, Schematics, PCB Layouts (layers, components and nets), Components,
-  Libraries, Manufacturing, Simulation and Firmware. Right-click rows for
-  open, rename, place, probe, visibility and inspect actions; disclosure state
-  persists.
+- The **Design Browser** on the left is the design tree: Project, Schematics,
+  PCB Layouts (layers, components and nets), Components, Libraries,
+  Manufacturing, Simulation and Firmware. Right-click rows for open, rename,
+  place, probe, visibility and inspect actions; disclosure state persists.
+- **Simulation is available only when the circuit contains supported
+  components.** New projects are truly blank; examples and saved projects with
+  built-in parts or custom components that define a script or SPICE model can
+  simulate. When a circuit has no simulatable components, the Simulation
+  document tab, workspace in menus and the Command Palette, ribbon/toolbar
+  controls, browser section, bottom-panel simulation tabs and Run actions are
+  hidden or unavailable. A circuit with an unsupported component explains why
+  simulation is unavailable and suggests adding a script or SPICE model.
 - The inspector on the right shows properties or rules for the selection and
-  workspace. The bottom output panel provides Console, ERC, DRC, Simulation
-  log, Serial, Waveforms, Manufacturing and Build. The status bar shows the
-  active workspace, project, save state, tool/coordinates and simulation state.
+  workspace. The bottom output panel provides Console, ERC, DRC, Manufacturing
+  and Build, plus Simulation log, Serial and Waveforms when simulation is
+  available. The status bar shows the active workspace, project, save state,
+  tool/coordinates and, when applicable, simulation state.
 
 ## Schematic → PCB synchronization
 

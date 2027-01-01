@@ -39,6 +39,12 @@ enum PartKind: String, Codable, CaseIterable, Identifiable {
         default: return 0
         }
     }
+
+    /// Built-in parts whose behavior is implemented by the simulation bridge.
+    /// `.breadboard` is wiring topology rather than an electrical component, and
+    /// `.custom` depends on the component's script or SPICE model.
+    var supportsSimulation: Bool { self != .custom }
+    var isSimulatedComponent: Bool { self != .custom && self != .breadboard }
 }
 
 struct Part: Codable, Identifiable, Equatable {
@@ -60,6 +66,17 @@ struct Part: Codable, Identifiable, Equatable {
     }
     var pins: [String] { kind == .custom ? definition?.pins.map(\.number) ?? [] : kind.pins }
     var title: String { definition?.name ?? kind.title }
+
+    /// Custom components are simulated only when they provide a behavior script
+    /// or a SPICE model. Built-in parts are supported by the bridge directly.
+    var supportsSimulation: Bool {
+        kind == .custom ? (definition?.supportsSimulation ?? false) : kind.supportsSimulation
+    }
+    var isSimulatedComponent: Bool {
+        if kind == .custom { return supportsSimulation }
+        return kind.isSimulatedComponent
+    }
+
     init(_ kind: PartKind, x: Double, y: Double) {
         self.kind = kind; self.x = x; self.y = y; self.value = kind.defaultValue
     }
@@ -88,6 +105,29 @@ struct NetLabel: Codable, Identifiable, Equatable {
     var endpoint: String
     var name: String
 }
+/// Result of checking whether a circuit contains components the simulator can run.
+enum SimulationEligibility: Equatable {
+    case available
+    case empty
+    case unsupported([String])
+
+    var isAvailable: Bool {
+        if case .available = self { return true }
+        return false
+    }
+
+    var message: String {
+        switch self {
+        case .available:
+            return ""
+        case .empty:
+            return "Add a component to the circuit to enable simulation."
+        case .unsupported(let names):
+            return "Simulation is not available for \(names.joined(separator: ", ")). Add a simulation script or SPICE model to simulate this component."
+        }
+    }
+}
+
 struct Circuit: Codable, Equatable {
     var version = 1
     var board = "arduino:avr:uno"
@@ -95,6 +135,24 @@ struct Circuit: Codable, Equatable {
     var wires: [Wire] = []
     var pcb: PCBLayout? = nil
     var netLabels: [NetLabel]? = nil
+
+    /// Simulation is offered only for circuits with at least one simulated part
+    /// and no component that lacks a simulation model.
+    var simulationEligibility: SimulationEligibility {
+        var unsupported: [String] = []
+        var simulatedCount = 0
+        for part in parts where part.kind != .breadboard {
+            guard part.supportsSimulation else {
+                let name = part.title
+                if !unsupported.contains(name) { unsupported.append(name) }
+                continue
+            }
+            simulatedCount += 1
+        }
+        if !unsupported.isEmpty { return .unsupported(unsupported) }
+        return simulatedCount > 0 ? .available : .empty
+    }
+    var canSimulate: Bool { simulationEligibility.isAvailable }
     var designators: [String: String] {
         func prefix(_ kind: PartKind) -> String {
             switch kind {
@@ -133,9 +191,45 @@ struct Circuit: Codable, Equatable {
     }
 }
 
+/// Default state for a newly created project: no parts, no wires and an empty sketch.
+enum BlankProject {
+    static let fileName = "Untitled.ino"
+    static let files = [fileName: ""]
+    static let circuit = Circuit()
+}
+
+extension ComponentDefinition {
+    /// The simulator can run a custom component when it has either a behavior
+    /// script or a SPICE binding. Imported footprints without either are inert.
+    var supportsSimulation: Bool {
+        if spice != nil { return true }
+        return !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
 enum Example: String, CaseIterable, Identifiable {
     case blink = "Blink", button = "Button LED", rgb = "RGB cycle", pot = "Potentiometer", relay = "Relay", buzzer = "Buzzer"
     var id: String { rawValue }
+    var subtitle: String {
+        switch self {
+        case .blink: return "Blink the built-in LED through a resistor."
+        case .button: return "Read a push button and switch an LED."
+        case .rgb: return "Cycle red, green and blue channels."
+        case .pot: return "Read a potentiometer and dim an LED."
+        case .relay: return "Drive a relay module from a digital pin."
+        case .buzzer: return "Play a tone on a piezo buzzer."
+        }
+    }
+    var icon: String {
+        switch self {
+        case .blink: return "lightbulb"
+        case .button: return "button.programmable"
+        case .rgb: return "circle.hexagongrid.fill"
+        case .pot: return "dial.medium"
+        case .relay: return "switch.2"
+        case .buzzer: return "speaker.wave.2"
+        }
+    }
     var code: String {
         switch self {
         case .blink: return """

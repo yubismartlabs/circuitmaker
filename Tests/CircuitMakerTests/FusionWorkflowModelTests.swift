@@ -165,6 +165,8 @@ final class FusionWorkflowModelTests: XCTestCase {
         XCTAssertEqual(model.shell.workspace, .schematic)
         XCTAssertEqual(model.shell.resolvedBottomTab(), .erc)
 
+        // Simulation navigation is available once the circuit has a runnable part.
+        model.circuit = Circuit.example()
         model.showBottomTab(.waveforms)
         XCTAssertEqual(model.shell.workspace, .simulation)
         XCTAssertTrue(model.shell.layout().bottomVisible)

@@ -11,8 +11,8 @@ struct BottomPanel: View {
 
     var body: some View {
         let shell = model.shell
-        let tabs = shell.workspace.bottomTabs
-        let active = shell.resolvedBottomTab()
+        let tabs = model.supportedBottomTabs()
+        let active = model.activeBottomTab
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(tabs) { tab in
