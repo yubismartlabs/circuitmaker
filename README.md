@@ -90,10 +90,14 @@ alongside changes to the TypeScript source.
   project, save state, a contextual tool hint or editor status, live counts and
   simulation state. Integrated workspaces no longer add duplicate local status
   strips; detached Schematic/PCB windows keep their own context and status bars.
-- The Library document opens with the Design Browser and Inspector panels
-  hidden by default so its own list and detail panes use the full window. Panels
-  stay available from the title bar menu and each workspace remembers its own
-  panel layout.
+- The Library document opens with the Design Browser, Inspector and output
+  panels hidden by default so its own list and detail panes use the full window.
+  Panels stay available from the title bar menu and each workspace remembers
+  its own panel layout. The output panel can also be collapsed from its tab bar.
+- Empty workspaces show a centered start prompt with direct actions: place a
+  part on the circuit and schematic canvases, place unplaced schematic
+  components on the PCB, or jump back to the schematic/PCB from 3D when nothing
+  is placed yet. Prompts disappear as soon as content exists.
 
 ## Schematic → PCB synchronization
 

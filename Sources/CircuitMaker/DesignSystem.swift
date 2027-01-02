@@ -219,6 +219,44 @@ struct PSEmptyState: View {
     }
 }
 
+/// Centered onboarding prompt for an empty workspace. Appears only while the
+/// workspace has nothing to show, and disappears as soon as real content exists.
+struct PSWorkspacePrompt<Actions: View>: View {
+    let icon: String
+    let title: String
+    let message: String
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle().fill(Color.accentColor.opacity(0.12)).frame(width: 40, height: 40)
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+            }
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 6) { actions() }
+                .padding(.top, 2)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(maxWidth: 380)
+        .background(Color(nsColor: PSColor.panel).opacity(0.97), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .stroke(Color(nsColor: PSColor.hairlineStrong), lineWidth: 0.5))
+        .shadow(color: Color.black.opacity(0.16), radius: 12, x: 0, y: 4)
+    }
+}
+
 struct PSSectionTitle: View {
     let title: String
     var trailing: String? = nil

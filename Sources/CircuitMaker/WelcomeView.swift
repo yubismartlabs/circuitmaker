@@ -6,7 +6,7 @@ import AppKit
 struct WelcomeView: View {
     @ObservedObject var model: Workspace
 
-    private let templateColumns = [GridItem(.adaptive(minimum: 230, maximum: 340), spacing: 14)]
+    private let templateColumns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 3)
 
     var body: some View {
         ZStack {
@@ -334,7 +334,7 @@ private struct WelcomeTemplateCard: View {
                 .foregroundStyle(Color.accentColor)
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 132, maxHeight: 132, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 140, maxHeight: 140, alignment: .topLeading)
             .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 11))
             .overlay(RoundedRectangle(cornerRadius: 11)
                 .stroke(hovered ? Color.accentColor.opacity(0.55) : Color(nsColor: PSColor.hairline),

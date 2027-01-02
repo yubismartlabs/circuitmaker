@@ -184,9 +184,20 @@ struct PCBStatusBar: View {
 struct PCBLayoutCanvasPane: View {
     @ObservedObject var model: Workspace
 
+    private var unplacedComponents: [ECADComponent] {
+        let unplaced = model.ecad.snapshot.unplacedComponents
+        return model.ecad.components.filter { unplaced.contains($0.id) }
+            .sorted { $0.designator.localizedStandardCompare($1.designator) == .orderedAscending }
+    }
+
     var body: some View {
         ECADPCBView(store: model.ecad, session: model.pcb)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                if model.ecad.document.placements.isEmpty, model.pcb.tool != .place {
+                    PCBPrompt(model: model, unplaced: unplacedComponents)
+                }
+            }
             .onAppear {
                 model.pcb.changed(model.ecad)
                 applyProbe(model.ecad.probe)
@@ -235,6 +246,40 @@ struct PCBLayoutCanvasPane: View {
         if let p = probe.pcbCenter {
             session.focusPoint = p
             session.focusRequest += 1
+        }
+    }
+}
+
+/// Onboarding prompt shown while the board has no placed parts.
+private struct PCBPrompt: View {
+    @ObservedObject var model: Workspace
+    let unplaced: [ECADComponent]
+
+    var body: some View {
+        if model.ecad.components.isEmpty {
+            PSWorkspacePrompt(icon: AppWorkspace.pcb.icon, title: "Start your PCB layout",
+                              message: "Place components in the schematic or import your circuit, then arrange and route them here.") {
+                PSLabelButton(title: "Open Schematic", icon: AppWorkspace.schematic.icon) {
+                    model.revealEditor(.schematic)
+                }
+                PSLabelButton(title: "Open Library", icon: AppWorkspace.library.icon) {
+                    model.showLibraryDocument()
+                }
+            }
+        } else {
+            PSWorkspacePrompt(icon: AppWorkspace.pcb.icon, title: "Place components on the board",
+                              message: "\(unplaced.count == 1 ? "1 schematic component is" : "\(unplaced.count) schematic components are") waiting to be placed. Choose one, then click on the board.") {
+                PSToolMenu(icon: "plus.square.on.square", title: "Place Component") {
+                    ForEach(unplaced) { component in
+                        Button("\(component.designator) · \(component.value)") {
+                            model.beginPCBPlacement(component.id)
+                        }
+                    }
+                }
+                PSLabelButton(title: "Open Schematic", icon: AppWorkspace.schematic.icon) {
+                    model.revealEditor(.schematic)
+                }
+            }
         }
     }
 }

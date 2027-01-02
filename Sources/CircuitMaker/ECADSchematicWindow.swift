@@ -142,32 +142,60 @@ struct SchematicCanvasPane: View {
     private var editor: SchematicEditorState { model.schematic }
 
     var body: some View {
-        ECADSchematicCanvas(store: model.ecad, editor: editor,
-                            enterSheet: { model.navigateSchematic($0) },
-                            dropPayload: { payload, point in model.handleSchematicDrop(payload, at: point) })
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onAppear {
-                if !model.ecad.document.sheets.contains(where: { $0.id == editor.sheet }) {
-                    editor.sheet = ECADSheet.rootID
-                }
-                if let probe = model.ecad.probe, probe.source != .schematic {
-                    if let id = probe.sheetID, id != editor.sheet { editor.sheet = id }
-                    editor.focusRequest += 1
+        ZStack {
+            ECADSchematicCanvas(store: model.ecad, editor: editor,
+                                enterSheet: { model.navigateSchematic($0) },
+                                dropPayload: { payload, point in model.handleSchematicDrop(payload, at: point) })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if model.ecad.components.isEmpty && editor.tool == .select {
+                PSWorkspacePrompt(icon: AppWorkspace.schematic.icon, title: "Start your schematic",
+                                  message: "Place a component from the Library, or import the parts from your circuit to start wiring.") {
+                    PSToolMenu(icon: "plus.square.on.square", title: "Place Component") {
+                        ForEach(PartKind.allCases.filter { $0 != .custom }, id: \.self) { kind in
+                            Button(kind.title) { model.armSchematicPlacement(kind: kind) }
+                        }
+                        if !model.customComponents.isEmpty {
+                            Divider()
+                            ForEach(model.customComponents, id: \.reference.hash) { definition in
+                                Button(definition.name) { model.armSchematicPlacement(definition: definition) }
+                            }
+                        }
+                    }
+                    if model.circuit.parts.isEmpty {
+                        PSLabelButton(title: "Open Library", icon: AppWorkspace.library.icon) {
+                            model.showLibraryDocument()
+                        }
+                    } else {
+                        PSLabelButton(title: "Import Circuit", icon: "arrow.down.doc") {
+                            model.importCurrentCircuitIntoECAD()
+                        }
+                    }
                 }
             }
-            .onChange(of: model.ecad.document.sheets) { _, sheets in
-                if !sheets.contains(where: { $0.id == model.schematic.sheet }) {
-                    model.navigateSchematic(ECADSheet.rootID)
-                }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            if !model.ecad.document.sheets.contains(where: { $0.id == editor.sheet }) {
+                editor.sheet = ECADSheet.rootID
             }
-            .onChange(of: model.ecad.probe) { _, probe in
-                guard let probe, probe.source != .schematic else { return }
-                if let id = probe.sheetID, id != model.schematic.sheet {
-                    model.schematic.sheet = id
-                    model.schematic.requestFit()
-                }
-                model.schematic.focusRequest += 1
+            if let probe = model.ecad.probe, probe.source != .schematic {
+                if let id = probe.sheetID, id != editor.sheet { editor.sheet = id }
+                editor.focusRequest += 1
             }
+        }
+        .onChange(of: model.ecad.document.sheets) { _, sheets in
+            if !sheets.contains(where: { $0.id == model.schematic.sheet }) {
+                model.navigateSchematic(ECADSheet.rootID)
+            }
+        }
+        .onChange(of: model.ecad.probe) { _, probe in
+            guard let probe, probe.source != .schematic else { return }
+            if let id = probe.sheetID, id != model.schematic.sheet {
+                model.schematic.sheet = id
+                model.schematic.requestFit()
+            }
+            model.schematic.focusRequest += 1
+        }
     }
 }
 

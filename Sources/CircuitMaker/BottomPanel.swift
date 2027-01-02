@@ -22,8 +22,13 @@ struct BottomPanel: View {
                     }
                 }
                 Spacer(minLength: 4)
-                trailingControls(for: active)
-                    .padding(.trailing, 6)
+                HStack(spacing: 2) {
+                    trailingControls(for: active)
+                    PSIconButton(icon: "chevron.down", title: "Hide output panel") {
+                        shell.togglePanel(.bottom)
+                    }
+                }
+                .padding(.trailing, 4)
             }
             .frame(height: 28)
             .background(Color(nsColor: PSColor.toolbar))

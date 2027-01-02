@@ -99,11 +99,11 @@ struct AppShellView: View {
                     ForEach(shell.openDocuments.filter { $0 != .simulation || model.canSimulate }) { document in
                         documentTab(document)
                     }
+                    addDocumentMenu
                 }
                 .padding(.vertical, 4)
             }
             .frame(maxWidth: 620, alignment: .leading)
-            addDocumentMenu
             WindowDragView()
                 .frame(minWidth: 16, maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
             titleBarActions
@@ -473,7 +473,7 @@ struct AppShellView: View {
                     .help("Bring detached editor forward")
                 }
                 if model.installing { ProgressView().controlSize(.mini) }
-                if model.canSimulate {
+                if model.canSimulate, shell.workspace == .design || shell.workspace == .simulation {
                     HStack(spacing: 5) {
                         Circle().fill(simulationColor).frame(width: 6, height: 6)
                         Text(model.state).font(.system(size: 10.5)).foregroundStyle(.secondary)
@@ -496,6 +496,17 @@ struct AppShellView: View {
             if model.mode == "Interact" {
                 return "Press buttons on the canvas. Select a potentiometer to adjust it."
             }
+            if model.shell.workspace == .simulation {
+                switch model.state {
+                case "Stopped": return "Run the simulation to compile, flash, and interact with the circuit live."
+                case "Paused": return "Simulation paused. Resume or stop from the ribbon."
+                case "Compiling": return "Compiling sketch and starting simulation…"
+                default: return "Live: press buttons and adjust potentiometers on the canvas."
+                }
+            }
+            if model.circuit.parts.isEmpty {
+                return "Choose Place to add a part, or open the Library to browse components."
+            }
             if let id = model.selection, model.circuit.wires.contains(where: { $0.id == id }) {
                 return "Drag a wire handle to adjust its route. Reconnect or recolor it in the inspector."
             }
@@ -505,8 +516,14 @@ struct AppShellView: View {
             if editor.tool != .select, let name = editor.pendingKind?.title ?? editor.pendingDefinition?.name {
                 return "Click to place \(name). Escape cancels."
             }
+            if model.ecad.components.isEmpty, editor.tool == .select {
+                return "Place a component from the Library or import your circuit to start wiring."
+            }
             return schematicToolHint(editor.tool)
         case .pcb:
+            if model.ecad.components.isEmpty {
+                return "Place components in the schematic or import your circuit, then arrange and route them here."
+            }
             return model.pcb.status
         case .board3D:
             return model.board3D.status

@@ -23,7 +23,7 @@ final class WorkspaceShellModelTests: XCTestCase {
         XCTAssertEqual(model.layout(), PanelLayout())
         XCTAssertEqual(model.layout().leftWidth, 250)
         XCTAssertEqual(model.layout().rightWidth, 294)
-        XCTAssertEqual(model.layout().bottomHeight, 196)
+        XCTAssertEqual(model.layout().bottomHeight, 160)
         for panel in PanelKind.allCases {
             XCTAssertTrue(model.isPanelVisible(panel))
         }
@@ -48,12 +48,13 @@ final class WorkspaceShellModelTests: XCTestCase {
         XCTAssertTrue(model.isPanelVisible(.right))
         XCTAssertFalse(model.isPanelVisible(.left, for: .library))
         XCTAssertFalse(model.isPanelVisible(.right, for: .library))
-        XCTAssertTrue(model.isPanelVisible(.bottom, for: .library))
+        XCTAssertFalse(model.isPanelVisible(.bottom, for: .library))
 
         model.togglePanel(.left, for: .library)
         let reloaded = WorkspaceShellModel(defaults: defaults)
         XCTAssertTrue(reloaded.isPanelVisible(.left, for: .library))
         XCTAssertFalse(reloaded.isPanelVisible(.right, for: .library))
+        XCTAssertFalse(reloaded.isPanelVisible(.bottom, for: .library))
         XCTAssertTrue(reloaded.isPanelVisible(.left))
     }
 
@@ -272,7 +273,7 @@ final class PanelLayoutTests: XCTestCase {
         let layout = PanelLayout()
         XCTAssertEqual(layout.leftWidth, 250)
         XCTAssertEqual(layout.rightWidth, 294)
-        XCTAssertEqual(layout.bottomHeight, 196)
+        XCTAssertEqual(layout.bottomHeight, 160)
         XCTAssertTrue(layout.leftVisible)
         XCTAssertTrue(layout.rightVisible)
         XCTAssertTrue(layout.bottomVisible)
@@ -306,7 +307,7 @@ final class PanelLayoutTests: XCTestCase {
     func testResizeBottomClampsToRange() {
         var layout = PanelLayout()
         layout.resizeBottom(by: 30)
-        XCTAssertEqual(layout.bottomHeight, 226)
+        XCTAssertEqual(layout.bottomHeight, 190)
         layout.resizeBottom(by: 1000)
         XCTAssertEqual(layout.bottomHeight, 420)
         layout.resizeBottom(by: -1000)
@@ -322,7 +323,7 @@ final class PanelLayoutTests: XCTestCase {
         layout.resizeBottom(by: 50)
         XCTAssertEqual(layout.leftWidth, 290)
         XCTAssertEqual(layout.rightWidth, 264)
-        XCTAssertEqual(layout.bottomHeight, 246)
+        XCTAssertEqual(layout.bottomHeight, 210)
         XCTAssertTrue(layout.leftVisible)
         XCTAssertTrue(layout.rightVisible)
         XCTAssertTrue(layout.bottomVisible)

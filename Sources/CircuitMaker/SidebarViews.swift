@@ -296,7 +296,6 @@ private struct DesignBrowserSectionView: View {
             ForEach(onSheet) { component in
                 BrowserRow(icon: "cpu", title: component.designator,
                            subtitle: "\(component.value) · \(component.footprint.pads.count) pads",
-                           badge: component.footprint.needsReview ? "Review" : nil, badgeColor: .orange,
                            selected: isComponentSelected(component.id)) {
                     selectInSchematic(component)
                 }
@@ -473,7 +472,7 @@ private struct DesignBrowserSectionView: View {
             let placed = document.placements[component.id] != nil
             BrowserRow(icon: "cpu", title: component.designator,
                        subtitle: "\(component.value) · \(component.footprint.pads.count) pads",
-                       badge: !placed ? "Unplaced" : (component.footprint.needsReview ? "Review" : nil),
+                       badge: !placed ? "Unplaced" : nil,
                        badgeColor: .orange,
                        selected: isComponentSelected(component.id)) {
                 crossProbeComponent(component.id)

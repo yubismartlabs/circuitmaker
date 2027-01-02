@@ -318,6 +318,17 @@ struct Board3DWorkspaceView: View {
                 } else {
                     ProgressView("Preparing board").controlSize(.small)
                 }
+                if model.ecad.document.placements.isEmpty, state.graph != nil {
+                    PSWorkspacePrompt(icon: AppWorkspace.board3D.icon, title: "Nothing on the board yet",
+                                      message: model.ecad.components.isEmpty
+                                          ? "Place components in the schematic, then preview the populated board here."
+                                          : "Place and route components in PCB Layout, then preview the populated board here.") {
+                        PSLabelButton(title: model.ecad.components.isEmpty ? "Open Schematic" : "Open PCB Layout",
+                                      icon: AppWorkspace.pcb.icon) {
+                            model.revealEditor(model.ecad.components.isEmpty ? .schematic : .pcb)
+                        }
+                    }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

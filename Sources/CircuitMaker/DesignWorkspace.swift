@@ -97,6 +97,34 @@ struct DesignCircuitCanvasPanel: View {
         CircuitCanvas(model: model)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: PSColor.canvas))
+            .overlay {
+                if model.circuit.parts.isEmpty && model.mode != "Wire" {
+                    PSWorkspacePrompt(icon: "square.grid.2x2", title: "Start your circuit",
+                                      message: "Place a component on the breadboard, or open the Library to browse parts and templates.") {
+                        VStack(spacing: 4) {
+                            PSToolMenu(icon: "plus.square.on.square", title: "Place Component") {
+                                ForEach(PartKind.allCases.filter { $0 != .custom }, id: \.self) { kind in
+                                    Button(kind.title) { model.add(kind) }
+                                }
+                                if !model.customComponents.isEmpty {
+                                    Divider()
+                                    ForEach(model.customComponents, id: \.reference.hash) { definition in
+                                        Button(definition.name) { model.addCustom(definition) }
+                                    }
+                                }
+                            }
+                            HStack(spacing: 6) {
+                                PSLabelButton(title: "Open Library", icon: AppWorkspace.library.icon) {
+                                    model.showLibraryDocument()
+                                }
+                                PSLabelButton(title: "Open Schematic", icon: AppWorkspace.schematic.icon) {
+                                    model.openWorkspace(.schematic)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
     }
 }
 
@@ -134,6 +162,19 @@ struct DesignCodeEditorPanel: View {
                 model.codeChanged($0, file: model.selectedFile)
             }
             .id(model.selectedFile)
+            .overlay(alignment: .topLeading) {
+                if (model.files[model.selectedFile] ?? "").isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("// Start your Arduino sketch here.")
+                        Text("// Add parts, then run the simulation.")
+                    }
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(Color.secondary.opacity(0.65))
+                    .padding(.leading, 56)
+                    .padding(.top, 12)
+                    .allowsHitTesting(false)
+                }
+            }
         }
         .background(Color(nsColor: PSColor.panel))
     }
@@ -299,29 +340,14 @@ struct SimulationWorkspaceView: View {
     @ObservedObject var model: Workspace
     var body: some View {
         if model.canSimulate {
-            VStack(spacing: 0) {
-                ZStack(alignment: .topLeading) {
-                    CircuitCanvas(model: model)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if model.state == "Stopped" {
-                        HStack(spacing: 6) {
-                            Image(systemName: "play.circle").font(.system(size: 12)).foregroundStyle(.secondary)
-                            Text("Simulation is stopped. Run to compile, flash, and interact with the circuit live.")
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Color(nsColor: PSColor.panel), in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
-                        .padding(12)
-                    }
-                }
+            CircuitCanvas(model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .topTrailing) {
                     if model.simulationProbeVisible {
                         SimulationProbeOverlay(model: model).padding(12)
                     }
                 }
-            }
-            .background(Color(nsColor: PSColor.canvas))
+                .background(Color(nsColor: PSColor.canvas))
         } else {
             PSEmptyState(icon: AppWorkspace.simulation.icon,
                          title: "Simulation unavailable",

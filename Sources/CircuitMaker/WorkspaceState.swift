@@ -278,7 +278,7 @@ struct PanelLayout: Codable, Equatable {
     var bottomVisible = true
     var leftWidth: Double = 250
     var rightWidth: Double = 294
-    var bottomHeight: Double = 196
+    var bottomHeight: Double = 160
     var leftTab: String = SidebarTab.project.rawValue
     var bottomTab: String = ""
     var inspectorTab: String = ""
@@ -360,13 +360,15 @@ struct PanelLayout: Codable, Equatable {
         }
     }
 
-    /// The Library document has its own list/detail panes, so the browser and
-    /// inspector panels start hidden there; toggling them still persists as usual.
+    /// The Library document has its own list/detail panes, so the browser,
+    /// inspector and output panels start hidden there; toggling them still
+    /// persists as usual.
     static func defaultLayout(for workspace: AppWorkspace) -> PanelLayout {
         var layout = PanelLayout()
         if workspace == .library {
             layout.leftVisible = false
             layout.rightVisible = false
+            layout.bottomVisible = false
         }
         return layout
     }

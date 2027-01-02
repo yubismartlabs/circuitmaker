@@ -101,7 +101,8 @@ Simulation workspace, tab, menus, browser section, bottom-panel simulation tabs 
   `Schematics` start expanded; every other section starts collapsed.
 - Existing per-workspace `PanelLayout` (panel visibility/widths/tabs), toolbar section visibility,
   command palette and customizer flags stay and keep their persistence. The Library workspace
-  defaults to browser and inspector hidden so its own list/detail panes use the full window.
+  defaults to browser, inspector and output panels hidden so its own list/detail panes use the
+  full window. The output panel starts at 160 pt and can be collapsed from its own tab bar.
 - One shared status bar in `AppShellView` folds workspace identity, save state, contextual tool
   hints, editor status, live counts and simulation state together. Integrated workspaces no
   longer render duplicate local status strips; detached Schematic/PCB windows keep their local
@@ -208,8 +209,13 @@ New pure engine in `ECADCore/ECADSync.swift`:
   code editor; existing compilation/flash flow is unchanged.
 - Library document workspace provides the full-width library browsing/editing experience using
   the existing `ComponentLibrary`/`ComponentBuilder` infrastructure. Its list/detail panes fill
-  the window because browser and inspector panels start hidden for that workspace; the panels
-  remain one menu toggle away and layouts persist per workspace.
+  the window because browser, inspector and output panels start hidden for that workspace; the
+  panels remain one menu toggle away and layouts persist per workspace. The first part is
+  selected on open so its details are immediately visible, and the selection follows filtering.
+- Empty Design, Schematic, PCB and 3D PCB workspaces show a centered start prompt with real
+  actions (place a part/component, open Library/Schematic, place unplaced components on the
+  board). Prompts vanish as soon as the workspace has content, keeping blank projects calm
+  without leaving the user at an unexplained canvas.
 - Manufacturing stays driven by `ECADManufacturingExport` with the same files and warnings.
 
 ## 9. Source Changes

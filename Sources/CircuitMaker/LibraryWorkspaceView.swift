@@ -6,7 +6,8 @@ import AppKit
 struct LibraryWorkspaceView: View {
     @ObservedObject var model: Workspace
     @State private var query = ""
-    @State private var selection: LibrarySelection?
+    @State private var selection: LibrarySelection? = .builtin(.uno)
+    @State private var hoveredItem: LibrarySelection?
 
     private enum LibrarySelection: Hashable {
         case builtin(PartKind)
@@ -22,6 +23,16 @@ struct LibraryWorkspaceView: View {
     private var custom: [ComponentDefinition] {
         model.customComponents.filter { matches($0.name) || matches($0.version) || matches($0.id) }
     }
+    private var visibleSelections: [LibrarySelection] {
+        builtIn.map { .builtin($0) } + custom.map { .custom($0.reference.hash) }
+    }
+
+    private func reconcileSelection() {
+        guard let current = selection, visibleSelections.contains(current) else {
+            selection = visibleSelections.first
+            return
+        }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -32,6 +43,8 @@ struct LibraryWorkspaceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: PSColor.canvas))
+        .onChange(of: query) { _, _ in reconcileSelection() }
+        .onChange(of: model.customComponents.count) { _, _ in reconcileSelection() }
     }
 
     // MARK: List
@@ -115,9 +128,14 @@ struct LibraryWorkspaceView: View {
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? Color(nsColor: PSColor.rowSelection) : Color.clear,
+        .background(selected ? Color(nsColor: PSColor.rowSelection)
+                    : (hoveredItem == item ? Color(nsColor: PSColor.hover) : Color.clear),
                     in: RoundedRectangle(cornerRadius: 5))
         .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hoveredItem = item }
+            else if hoveredItem == item { hoveredItem = nil }
+        }
         .onTapGesture(count: 2) {
             selection = item
             place(item)
@@ -166,6 +184,10 @@ struct LibraryWorkspaceView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+        } else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            PSEmptyState(icon: "magnifyingglass", title: "No components match",
+                         message: "Change or clear the search to browse the library.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             PSEmptyState(icon: "books.vertical", title: "Select a component",
                          message: "Choose a built-in part or a local library component to inspect its pins and pads, or drag it onto the canvas.")
