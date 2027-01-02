@@ -13,17 +13,42 @@ struct SyncReviewSheet: View {
     private var conflicts: [ECADSyncConflict] { plan.isEmpty ? model.lastSyncConflicts : plan.conflicts }
     private var hasChanges: Bool { !plan.isEmpty }
 
+    private var compact: Bool { !hasChanges && conflicts.isEmpty }
+
+    private var sheetHeight: CGFloat {
+        if compact { return 320 }
+        var content: CGFloat = 28
+        var sections = 0
+        if !conflicts.isEmpty {
+            content += 17 + 26 + CGFloat(conflicts.count) * 58 + 12
+            sections += 1
+        }
+        if hasChanges {
+            let componentGroups = [plan.addedComponents, plan.removedComponents, plan.modifiedComponents]
+                .filter { !$0.isEmpty }.count
+            content += 24 + CGFloat(componentGroups) * 21 + CGFloat(plan.componentChangeCount) * 44
+            let netGroups = [plan.addedNets, plan.removedNets, plan.changedNets]
+                .filter { !$0.isEmpty }.count
+            content += 24 + CGFloat(netGroups) * 21 + CGFloat(plan.netChangeCount) * 54
+            sections += 2
+        } else if postApply {
+            content += 46
+            sections += 1
+        }
+        content += CGFloat(max(0, sections - 1)) * 16
+        return min(620, max(400, 100 + 52 + content))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            header
+            PSDialogHeader(icon: "arrow.triangle.2.circlepath",
+                           title: postApply ? "PCB Update Applied" : "Update PCB from Schematic",
+                           subtitle: headerExplanation,
+                           tint: .orange,
+                           badges: headerBadges)
             PSHairline()
-            if !hasChanges && conflicts.isEmpty {
-                PSEmptyState(icon: "checkmark.circle",
-                             title: "PCB is up to date",
-                             message: model.syncBaseline == nil
-                                ? "Schematic changes will be compared with the PCB after the project finishes loading."
-                                : "There are no pending schematic changes. Edit the schematic, then return here to review and update the PCB.")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if compact {
+                upToDateState
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -43,42 +68,73 @@ struct SyncReviewSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            PSHairline()
-            footer
+            PSDialogFooter(message: footerMessage, tone: footerTone) {
+                HStack(spacing: 8) {
+                    PSDialogButton(title: hasChanges ? "Cancel" : "Close", shortcut: .cancelAction) {
+                        dismiss()
+                    }
+                    if hasChanges {
+                        PSDialogButton(title: "Update PCB", style: .primary, shortcut: .defaultAction) {
+                            model.applySyncToPCB()
+                        }
+                    } else if !conflicts.isEmpty {
+                        PSDialogButton(title: "Open PCB", style: .primary, shortcut: .defaultAction) {
+                            dismiss()
+                            model.revealEditor(.pcb)
+                        }
+                    }
+                }
+            }
         }
-        .frame(width: 660, height: 580)
+        .frame(width: compact ? 580 : 660, height: sheetHeight)
         .background(Color(nsColor: PSColor.panel))
     }
 
-    // MARK: Header
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.orange)
-                .frame(width: 26, height: 26)
-                .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(postApply ? "PCB Update Applied" : "Update PCB from Schematic")
-                    .font(.system(size: 15, weight: .semibold))
-                Text(headerExplanation)
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if hasChanges {
-                    HStack(spacing: 5) {
-                        PSBadge(text: "\(plan.componentChangeCount) component\(plan.componentChangeCount == 1 ? "" : "s")")
-                        PSBadge(text: "\(plan.netChangeCount) net\(plan.netChangeCount == 1 ? "" : "s")")
-                        if !plan.conflicts.isEmpty {
-                            PSBadge(text: "\(plan.conflicts.count) conflict\(plan.conflicts.count == 1 ? "" : "s")", color: .orange)
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-            }
-            Spacer(minLength: 0)
+    private var headerBadges: [(String, Color)] {
+        guard hasChanges else { return [] }
+        var result: [(String, Color)] = [
+            ("\(plan.componentChangeCount) component\(plan.componentChangeCount == 1 ? "" : "s")", .secondary),
+            ("\(plan.netChangeCount) net\(plan.netChangeCount == 1 ? "" : "s")", .secondary)
+        ]
+        if !plan.conflicts.isEmpty {
+            result.append(("\(plan.conflicts.count) conflict\(plan.conflicts.count == 1 ? "" : "s")", .orange))
         }
-        .padding(14)
+        return result
+    }
+
+    private var upToDateState: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle().fill(PSColor.success.opacity(0.13)).frame(width: 42, height: 42)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(PSColor.success)
+            }
+            Text("PCB is up to date")
+                .font(.system(size: 13.5, weight: .semibold))
+            Text(model.syncBaseline == nil
+                 ? "Schematic changes will be compared with the PCB after the project finishes loading."
+                 : "There are no pending schematic changes. Edit the schematic, then return here to review and update the PCB.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 380)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var footerMessage: String {
+        if hasChanges { return footerSummary }
+        if !conflicts.isEmpty {
+            return "\(conflicts.count) routing item\(conflicts.count == 1 ? "" : "s") to review on the PCB."
+        }
+        return ""
+    }
+
+    private var footerTone: PSDialogMessageTone {
+        (!hasChanges && !conflicts.isEmpty) ? .warning : .neutral
     }
 
     private var headerExplanation: String {
@@ -295,31 +351,6 @@ struct SyncReviewSheet: View {
     }
 
     // MARK: Footer
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            if hasChanges {
-                Text(footerSummary)
-                    .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            Button(postApply ? "Close" : "Cancel") { dismiss() }
-                .keyboardShortcut(.cancelAction)
-            if hasChanges {
-                Button("Update PCB") { model.applySyncToPCB() }
-                    .keyboardShortcut(.defaultAction)
-            } else if !conflicts.isEmpty {
-                Button("Open PCB") {
-                    dismiss()
-                    model.revealEditor(.pcb)
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .controlSize(.regular)
-        .padding(.horizontal, 14).frame(height: 46)
-        .background(Color(nsColor: PSColor.toolbar))
-    }
 
     private var footerSummary: String {
         var parts: [String] = []

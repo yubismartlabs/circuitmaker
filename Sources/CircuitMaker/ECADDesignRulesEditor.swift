@@ -17,65 +17,63 @@ struct ECADDesignRulesEditor: View {
         _classes = State(initialValue: board.netClasses.map(NetClassDraft.init))
     }
 
+    private var sheetHeight: CGFloat {
+        classes.isEmpty ? 508 : min(720, 508 + CGFloat(classes.count) * 136)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Design Rules").font(.title2.bold())
-                Spacer()
-                Text("Millimeters").font(.caption).foregroundStyle(.secondary)
-            }
-            Text("Unmatched nets use the board defaults. When both nets have a rule, clearance is the larger of the two. Net classes override the board defaults for every net matching any pattern.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            PSDialogHeader(icon: "ruler", title: "Design Rules",
+                           subtitle: "Unmatched nets use the board defaults. When both nets have a rule, clearance is the larger of the two. Net classes override the board defaults for every net matching any pattern. All dimensions are in millimeters.")
+            PSHairline()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     boardSection
                     checksSection
                     classesSection
-                }.padding(.trailing, 4)
+                }
+                .padding(16)
             }
-            if let error {
-                Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            PSDialogFooter(message: error ?? "", tone: .error) {
+                HStack(spacing: 8) {
+                    PSDialogButton(title: "Cancel", shortcut: .cancelAction) { dismiss() }
+                    PSDialogButton(title: "Save", style: .primary, shortcut: .defaultAction) { commit() }
+                }
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { commit() }.keyboardShortcut(.defaultAction)
-            }
-        }.padding(18).frame(width: 760, height: 640)
+        }
+        .frame(width: 760, height: sheetHeight)
+        .background(Color(nsColor: PSColor.panel))
     }
 
     private var boardSection: some View {
-        GroupBox {
+        PSDialogCard(title: "Board defaults", icon: "gearshape") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .bottom, spacing: 14) {
                     RuleMMField(label: "Clearance", value: $board.clearance)
                     RuleMMField(label: "Trace width", value: $board.traceWidth)
                     RuleMMField(label: "Via Ø", value: $board.viaDiameter)
                     RuleMMField(label: "Via drill", value: $board.viaDrill)
-                    Spacer()
+                    Spacer(minLength: 8)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Copper layers").font(.caption).foregroundStyle(.secondary)
-                        Picker("Copper layers", selection: Binding<Int>(get: { board.copperLayers.count }, set: { count in
-                            board.copperLayers = count == 4
-                                ? [.topCopper, .innerCopper1, .innerCopper2, .bottomCopper]
-                                : [.topCopper, .bottomCopper]
-                        })) {
-                            Text("2 layers").tag(2)
-                            Text("4 layers").tag(4)
-                        }.labelsHidden().pickerStyle(.segmented).frame(width: 160)
+                        Text("Copper layers").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        PSSegmented(options: [(2, "2 layers"), (4, "4 layers")],
+                                    selection: Binding<Int>(get: { board.copperLayers.count }, set: { count in
+                                        board.copperLayers = count == 4
+                                            ? [.topCopper, .innerCopper1, .innerCopper2, .bottomCopper]
+                                            : [.topCopper, .bottomCopper]
+                                    }), height: 26, fontSize: 11)
+                            .frame(width: 152)
                     }
                 }
                 Text("Routing defaults for nets without a matching class. Vias must have a larger diameter than drill.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }.padding(4)
-        } label: {
-            Label("Board defaults", systemImage: "gearshape")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
     private var checksSection: some View {
-        GroupBox {
+        PSDialogCard(title: "Manufacturing checks", icon: "checkmark.shield") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .bottom, spacing: 14) {
                     RuleMMField(label: "Hole spacing", value: $board.holeClearance)
@@ -84,29 +82,39 @@ struct ECADDesignRulesEditor: View {
                     Spacer()
                 }
                 Text("DRC requires this edge-to-edge spacing between drilled holes (pads, vias and board-drilled mechanical holes), at least this copper ring around plated pad and via drills, and this gap between placed component courtyards. Courtyard clearance 0 flags overlap only.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }.padding(4)
-        } label: {
-            Label("Manufacturing checks", systemImage: "checkmark.shield")
+            }
         }
     }
 
     private var classesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Net classes").font(.headline)
-                Text("\(classes.count)").foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text("Net classes").font(.system(size: 12, weight: .semibold))
+                Text("\(classes.count)").font(.system(size: 10.5)).foregroundStyle(.secondary)
                 Spacer()
-                Button {
-                    addClass()
-                } label: {
-                    Label("Add class", systemImage: "plus")
-                }
+                PSDialogButton(title: "Add class", icon: "plus", compact: true) { addClass() }
             }
             if classes.isEmpty {
-                Text("No net classes yet. Every net uses the board defaults above.")
-                    .font(.callout).foregroundStyle(.secondary).padding(.vertical, 6)
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "tag")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(Color(nsColor: PSColor.well), in: RoundedRectangle(cornerRadius: 5))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("No net classes").font(.system(size: 11.5, weight: .medium))
+                        Text("Every net uses the board defaults above. Add a class to override clearance, trace width, via size, or minimum width for matching names such as +5V or GND.")
+                            .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
             } else {
                 ForEach(classes) { item in
                     NetClassEditorCard(draft: binding(for: item.id), netNames: netNames) {
@@ -221,17 +229,19 @@ private struct NetClassEditorCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                TextField("Class name", text: $draft.name).textFieldStyle(.roundedBorder).font(.headline)
-                Text("Priority").font(.caption).foregroundStyle(.secondary)
-                TextField("0", value: $draft.priority, format: .number).frame(width: 46).textFieldStyle(.roundedBorder)
-                Button(role: .destructive, action: onRemove) { Image(systemName: "trash") }
-                    .buttonStyle(.borderless).help("Remove net class")
+                TextField("Class name", text: $draft.name)
+                    .psDialogField().font(.system(size: 12, weight: .semibold))
+                Text("Priority").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                TextField("0", value: $draft.priority, format: .number)
+                    .psDialogField().frame(width: 48)
+                PSIconButton(icon: "trash", title: "Remove net class", action: onRemove)
             }
             HStack(spacing: 8) {
-                Text("Patterns").font(.caption).foregroundStyle(.secondary)
-                TextField("+5V, GND, SIG_*", text: $draft.patternsText).textFieldStyle(.roundedBorder)
+                Text("Patterns").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    .frame(width: 54, alignment: .leading)
+                TextField("+5V, GND, SIG_*", text: $draft.patternsText).psDialogField()
             }
-            Text(matchSummary).font(.caption)
+            Text(matchSummary).font(.system(size: 10.5))
                 .foregroundStyle(draft.patterns.isEmpty || !matched.isEmpty ? Color.secondary : Color.orange)
             HStack(alignment: .bottom, spacing: 12) {
                 RuleMMField(label: "Clearance", value: $draft.clearance)
@@ -244,14 +254,15 @@ private struct NetClassEditorCard: View {
                 Toggle("Minimum trace width", isOn: $draft.enforcesMinimum).toggleStyle(.checkbox)
                 if draft.enforcesMinimum {
                     TextField("mm", value: $draft.minTraceWidth, format: .number.precision(.fractionLength(0...3)))
-                        .frame(width: 58).textFieldStyle(.roundedBorder)
-                    Text("mm").font(.caption).foregroundStyle(.secondary)
+                        .psDialogField().frame(width: 60)
+                    Text("mm").font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
-            }.font(.caption)
+            }.font(.system(size: 11))
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
+        .padding(12)
+        .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
     }
 }
 
@@ -260,12 +271,12 @@ private struct RuleMMField: View {
     @Binding var value: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.system(size: 10.5)).foregroundStyle(.secondary)
             HStack(spacing: 3) {
                 TextField("mm", value: $value, format: .number.precision(.fractionLength(0...3)))
-                    .frame(width: 62).textFieldStyle(.roundedBorder)
-                Text("mm").font(.caption).foregroundStyle(.secondary)
+                    .psDialogField().frame(width: 66)
+                Text("mm").font(.system(size: 10.5)).foregroundStyle(.secondary)
             }
         }
     }

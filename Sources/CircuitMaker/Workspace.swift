@@ -593,7 +593,10 @@ import ECADCore
                 author: "", source: "", license: "",
                 pins: [ComponentPin(number: "1", name: "IN", electrical: "input",
                     symbol: GraphicPoint(x: -5, y: 0), angle: 0, length: 2.54,
-                    breadboard: GraphicPoint(x: 0, y: 0))], graphics: [], pads: [], script: "", spice: nil)
+                    breadboard: GraphicPoint(x: 0, y: 0))],
+                graphics: [SymbolGraphic(type: "rect",
+                    points: [GraphicPoint(x: -2.5, y: -3), GraphicPoint(x: 2.5, y: 3)])],
+                pads: [], script: "", spice: nil)
         }
         showingBuilder = true
     }

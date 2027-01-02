@@ -148,13 +148,15 @@ struct PSToolMenu<Content: View>: View {
 struct PSSegmented<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
+    var height: CGFloat = 21
+    var fontSize: CGFloat = 10.5
     var body: some View {
         HStack(spacing: 1) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                 Button { selection = option.value } label: {
-                    Text(option.title).font(.system(size: 10.5, weight: .medium))
+                    Text(option.title).font(.system(size: fontSize, weight: .medium))
                         .lineLimit(1)
-                        .padding(.horizontal, 7).frame(height: 21)
+                        .padding(.horizontal, 7).frame(height: height)
                         .frame(maxWidth: .infinity)
                         .foregroundStyle(selection == option.value ? Color.primary : Color.secondary)
                         .background(selection == option.value ? Color(nsColor: PSColor.panelRaised) : Color.clear,
@@ -338,6 +340,21 @@ extension View {
             .background(Color(nsColor: PSColor.input), in: RoundedRectangle(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(nsColor: PSColor.hairlineStrong), lineWidth: 0.5))
     }
+    func psDialogField() -> some View {
+        self.textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .padding(.horizontal, 7)
+            .frame(height: 26)
+            .background(Color(nsColor: PSColor.input), in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: PSColor.hairlineStrong), lineWidth: 0.5))
+    }
+    func psDialogEditor() -> some View {
+        self.font(.system(size: 11.5, design: .monospaced))
+            .scrollContentBackground(.hidden)
+            .padding(6)
+            .background(Color(nsColor: PSColor.input), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: PSColor.hairlineStrong), lineWidth: 0.5))
+    }
     func psInspectorBackground() -> some View {
         self.background(Color(nsColor: PSColor.panel))
     }
@@ -347,6 +364,279 @@ struct PSFieldLabel: View {
     let title: String
     var body: some View {
         Text(title).font(.system(size: 10.5)).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+    }
+}
+
+// MARK: - Dialog chrome
+
+enum PSDialogMessageTone {
+    case neutral, success, warning, error
+
+    var color: Color {
+        switch self {
+        case .neutral: return .secondary
+        case .success: return PSColor.success
+        case .warning: return PSColor.warning
+        case .error: return PSColor.danger
+        }
+    }
+    var icon: String? {
+        switch self {
+        case .neutral: return nil
+        case .success: return "checkmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "exclamationmark.circle.fill"
+        }
+    }
+}
+
+enum PSDialogButtonStyle {
+    case primary, secondary, destructive
+}
+
+struct PSDialogButton: View {
+    let title: String
+    var icon: String? = nil
+    var style: PSDialogButtonStyle = .secondary
+    var enabled = true
+    var compact = false
+    var shortcut: KeyboardShortcut? = nil
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        button
+            .disabled(!enabled)
+            .onHover { hovered = $0 }
+    }
+
+    @ViewBuilder private var button: some View {
+        if let shortcut {
+            baseButton.keyboardShortcut(shortcut)
+        } else {
+            baseButton
+        }
+    }
+
+    private var baseButton: some View {
+        Button(action: action) {
+            HStack(spacing: compact ? 4 : 5) {
+                if let icon {
+                    Image(systemName: icon).font(.system(size: compact ? 10.5 : 11, weight: .semibold))
+                }
+                Text(title).font(.system(size: compact ? 11 : 12, weight: .medium)).lineLimit(1)
+            }
+            .padding(.horizontal, compact ? 8 : 11)
+            .frame(height: compact ? 24 : 28)
+            .foregroundStyle(foreground)
+            .background(fill, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(stroke, lineWidth: 0.5))
+            .contentShape(Rectangle())
+            .opacity(enabled ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var foreground: Color {
+        switch style {
+        case .primary: return .white
+        case .secondary: return Color.primary.opacity(0.88)
+        case .destructive: return PSColor.danger
+        }
+    }
+
+    private var fill: Color {
+        switch style {
+        case .primary: return hovered ? Color.accentColor.opacity(0.86) : Color.accentColor
+        case .secondary: return Color(nsColor: hovered ? PSColor.well : PSColor.panelRaised)
+        case .destructive: return PSColor.danger.opacity(hovered ? 0.16 : 0.10)
+        }
+    }
+
+    private var stroke: Color {
+        switch style {
+        case .primary: return Color.clear
+        case .secondary: return Color(nsColor: PSColor.hairlineStrong)
+        case .destructive: return PSColor.danger.opacity(0.32)
+        }
+    }
+}
+
+struct PSMenuField<Content: View>: View {
+    let title: String
+    var width: CGFloat? = nil
+    var enabled = true
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        Menu { content() } label: {
+            HStack(spacing: 4) {
+                Text(title).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 26)
+            .foregroundStyle(enabled ? Color.primary.opacity(0.92) : Color.secondary.opacity(0.5))
+            .background(Color(nsColor: PSColor.input), in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5)
+                .stroke(Color(nsColor: PSColor.hairlineStrong), lineWidth: 0.5))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .frame(width: width)
+        .disabled(!enabled)
+    }
+}
+
+struct PSDialogHeader<Trailing: View>: View {
+    let icon: String
+    let title: String
+    var subtitle: String = ""
+    var tint: Color = .accentColor
+    var badges: [(String, Color)] = []
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 30, height: 30)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !badges.isEmpty {
+                    HStack(spacing: 5) {
+                        ForEach(badges.indices, id: \.self) { index in
+                            PSBadge(text: badges[index].0, color: badges[index].1)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+            }
+            Spacer(minLength: 12)
+            trailing()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+    }
+}
+
+extension PSDialogHeader where Trailing == EmptyView {
+    init(icon: String, title: String, subtitle: String = "", tint: Color = .accentColor,
+         badges: [(String, Color)] = []) {
+        self.init(icon: icon, title: title, subtitle: subtitle, tint: tint, badges: badges,
+                  trailing: { EmptyView() })
+    }
+}
+
+struct PSDialogFooter<Actions: View>: View {
+    var message: String = ""
+    var tone: PSDialogMessageTone = .neutral
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PSHairline()
+            HStack(spacing: 10) {
+                if !message.isEmpty {
+                    HStack(alignment: .top, spacing: 5) {
+                        if let icon = tone.icon {
+                            Image(systemName: icon)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .padding(.top, 1)
+                        }
+                        Text(message)
+                            .font(.system(size: 11))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(tone.color)
+                    .help(message)
+                }
+                Spacer(minLength: 8)
+                actions()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 52)
+            .background(Color(nsColor: PSColor.toolbar))
+        }
+    }
+}
+
+struct PSDialogCard<Content: View>: View {
+    var title: String? = nil
+    var icon: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title {
+                HStack(spacing: 6) {
+                    if let icon {
+                        Image(systemName: icon)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(title).font(.system(size: 12, weight: .semibold))
+                }
+            }
+            content()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
+    }
+}
+
+struct PSDialogFieldRow<Content: View>: View {
+    let label: String
+    var labelWidth: CGFloat = 150
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .frame(width: labelWidth, alignment: .leading)
+            content()
+        }
+    }
+}
+
+/// Subtle dot grid used behind symbol, footprint, and board previews in dialogs.
+struct PSDialogPreviewGrid: View {
+    var body: some View {
+        Canvas { context, size in
+            let step: CGFloat = 16
+            let color = Color(nsColor: PSColor.gridDot).opacity(0.55)
+            var y: CGFloat = step
+            while y < size.height {
+                var x: CGFloat = step
+                while x < size.width {
+                    context.fill(Path(ellipseIn: CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5)),
+                                 with: .color(color))
+                    x += step
+                }
+                y += step
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 

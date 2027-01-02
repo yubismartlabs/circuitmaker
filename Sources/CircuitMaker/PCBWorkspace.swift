@@ -503,105 +503,215 @@ struct FootprintEditor: View {
     var onSave: (PCBFootprint) -> Void
     @State private var verified = false
     @State private var error = ""
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Edit footprint pads").font(.title2.bold())
-            Button("Load KiCad Footprint…") {
-                let panel = NSOpenPanel()
-                panel.message = "Choose a .kicad_mod footprint."
-                guard panel.runModal() == .OK, let url = panel.url else { return }
-                do {
-                    guard let definition = try KiCadImporter.importFile(url).first, !definition.pads.isEmpty else {
-                        throw ComponentError.invalid("No footprint pads were found.")
-                    }
-                    var part = Part(.custom, x: 0, y: 0); part.definition = definition
-                    let imported = PCBLayout.footprint(part)
-                    footprint.pads = imported.pads
-                    footprint.graphics = imported.graphics
-                    footprint.holes = imported.holes
-                    footprint.isModule = nil; footprint.internalConnections = nil
-                    footprint.name = definition.name
-                    verified = false; error = ""
-                } catch { self.error = error.localizedDescription }
-            }
-            TextField("Footprint name", text: $footprint.name)
-            Text("Coordinates and dimensions are in millimeters. Pad numbers must match schematic pins.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Text("Pin").frame(width: 55)
-                Text("X").frame(width: 65)
-                Text("Y").frame(width: 65)
-                Text("Width").frame(width: 65)
-                Text("Height").frame(width: 65)
-                Text("Drill").frame(width: 65)
-                Text("Angle").frame(width: 65)
-            }.font(.caption.bold())
-            ScrollView {
-                VStack {
-                    ForEach(footprint.pads.indices, id: \.self) { i in
-                        HStack {
-                            TextField("Pin", text: $footprint.pads[i].number).frame(width: 55)
-                            TextField("X", value: $footprint.pads[i].position.x, format: .number).frame(width: 65)
-                            TextField("Y", value: $footprint.pads[i].position.y, format: .number).frame(width: 65)
-                            TextField("W", value: $footprint.pads[i].width, format: .number).frame(width: 65)
-                            TextField("H", value: $footprint.pads[i].height, format: .number).frame(width: 65)
-                            TextField("Drill", value: Binding(get: { footprint.pads[i].drill ?? 0 }, set: {
-                                footprint.pads[i].drill = $0 > 0 ? $0 : nil
-                            }), format: .number).frame(width: 65)
-                            TextField("Angle", value: $footprint.pads[i].angle, format: .number).frame(width: 65)
-                            Picker("Shape", selection: $footprint.pads[i].shape) {
-                                ForEach(["rect", "circle", "oval", "roundrect"], id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden().frame(width: 85)
-                            Button { footprint.pads.remove(at: i) } label: { Image(systemName: "trash") }
-                        }
-                    }
-                }
-            }
-            Button("Add Pad") {
-                footprint.pads.append(PCBPad(number: String(footprint.pads.count+1), position: PCBPoint(0,0),
-                                             width: 1.8, height: 1.8, drill: 0.9))
-            }
-            HStack {
-                Button("Edit Outlines…") { editingGraphics = true }
-                Button("Generate Outline") { footprint.graphics = PCBArtwork.generic(kind: .custom, pads: footprint.pads) }
-            }
-            if let holes = footprint.holes, !holes.isEmpty {
-                DisclosureGroup("Mounting holes") {
-                    ForEach(holes.indices, id: \.self) { i in
-                        HStack {
-                            Text("\(i+1)").frame(width: 24)
-                            TextField("X", value: Binding(get: { footprint.holes![i].position.x },
-                                set: { footprint.holes![i].position.x = $0 }), format: .number).frame(width: 65)
-                            TextField("Y", value: Binding(get: { footprint.holes![i].position.y },
-                                set: { footprint.holes![i].position.y = $0 }), format: .number).frame(width: 65)
-                            TextField("Diameter", value: Binding(get: { footprint.holes![i].diameter },
-                                set: { footprint.holes![i].diameter = $0 }), format: .number).frame(width: 65)
-                            Toggle("Drill carrier board", isOn: Binding(get: { footprint.holes![i].drillOnBoard },
-                                set: { footprint.holes![i].drillOnBoard = $0 }))
-                        }
-                    }
-                }
-            }
-            Toggle("I have verified these dimensions against the part datasheet", isOn: $verified)
-            if !error.isEmpty { Text(error).foregroundStyle(.red) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    guard !footprint.pads.isEmpty, footprint.pads.allSatisfy({
-                        !$0.number.isEmpty && $0.width > 0 && $0.height > 0 &&
-                        ($0.drill ?? 0) >= 0 && ($0.drill ?? 0) < min($0.width,$0.height) &&
-                        [$0.position.x,$0.position.y,$0.width,$0.height,$0.angle].allSatisfy(\.isFinite)
-                    }) else { error = "Enter valid pad dimensions and drill sizes."; return }
-                    footprint.needsReview = !verified
-                    onSave(footprint); dismiss()
-                }.keyboardShortcut(.defaultAction)
-            }
-        }.padding(18).frame(width: 750, height: 440)
-            .sheet(isPresented: $editingGraphics) {
-                FootprintArtworkEditor(graphics: Binding(get: { PCBArtwork.graphics(footprint) }, set: { footprint.graphics = $0 }),
-                                       pads: footprint.pads)
-            }
-    }
     @State private var editingGraphics = false
+    @State private var showHoles = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PSDialogHeader(
+                icon: "square.dashed",
+                title: "Edit Footprint Pads",
+                subtitle: "Coordinates and dimensions are in millimeters. Pad numbers must match schematic pins."
+            ) {
+                PSDialogButton(title: "Load KiCad Footprint…", icon: "square.and.arrow.down") {
+                    loadKiCad()
+                }
+            }
+            PSHairline()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    PSDialogCard(title: "Definition", icon: "tag") {
+                        PSDialogFieldRow(label: "Footprint name", labelWidth: 110) {
+                            TextField("Footprint name", text: $footprint.name).psDialogField()
+                        }
+                    }
+                    PSDialogCard(title: "Pads", icon: "rectangle.grid.2x2") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 5) {
+                                padHeader("Pin", width: 62)
+                                padHeader("X", width: 80)
+                                padHeader("Y", width: 80)
+                                padHeader("Width", width: 80)
+                                padHeader("Height", width: 80)
+                                padHeader("Drill", width: 80)
+                                padHeader("Angle", width: 80)
+                                padHeader("Shape", width: 116)
+                                Spacer(minLength: 26)
+                            }
+                            PSHairline()
+                            if footprint.pads.isEmpty {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "square.dashed").font(.system(size: 12)).foregroundStyle(.tertiary)
+                                    Text("No pads yet. Add a pad or load a KiCad footprint.")
+                                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                                    Spacer()
+                                }
+                                .frame(height: 44)
+                            } else {
+                                ScrollView {
+                                    VStack(spacing: 5) {
+                                        ForEach(footprint.pads.indices, id: \.self) { i in
+                                            padRow(i)
+                                        }
+                                    }
+                                    .padding(1)
+                                }
+                                .frame(height: min(150, CGFloat(footprint.pads.count) * 31 + 2))
+                            }
+                            HStack(spacing: 8) {
+                                PSDialogButton(title: "Add Pad", icon: "plus", compact: true) {
+                                    footprint.pads.append(PCBPad(number: String(footprint.pads.count + 1),
+                                                                 position: PCBPoint(0, 0),
+                                                                 width: 1.8, height: 1.8, drill: 0.9))
+                                }
+                                Spacer()
+                                PSDialogButton(title: "Edit Outlines…", icon: "scribble", compact: true) {
+                                    editingGraphics = true
+                                }
+                                PSDialogButton(title: "Generate Outline", icon: "wand.and.stars", compact: true) {
+                                    footprint.graphics = PCBArtwork.generic(kind: .custom, pads: footprint.pads)
+                                }
+                            }
+                        }
+                    }
+                    if let holes = footprint.holes, !holes.isEmpty {
+                        DisclosureGroup(isExpanded: $showHoles) {
+                            VStack(spacing: 5) {
+                                ForEach(holes.indices, id: \.self) { i in
+                                    HStack(spacing: 6) {
+                                        Text("\(i + 1)").font(.system(size: 11)).foregroundStyle(.secondary)
+                                            .frame(width: 20, alignment: .leading)
+                                        TextField("X", value: holeDouble(i, \.position.x), format: .number)
+                                            .psDialogField().frame(width: 58)
+                                        TextField("Y", value: holeDouble(i, \.position.y), format: .number)
+                                            .psDialogField().frame(width: 58)
+                                        TextField("Diameter", value: holeDouble(i, \.diameter), format: .number)
+                                            .psDialogField().frame(width: 64)
+                                        Toggle("Drill carrier board", isOn: holeBool(i, \.drillOnBoard))
+                                            .toggleStyle(.checkbox).font(.system(size: 11))
+                                    }
+                                }
+                            }
+                            .padding(.top, 8)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "circle.dashed").font(.system(size: 11)).foregroundStyle(.secondary)
+                                Text("Mounting holes").font(.system(size: 12, weight: .semibold))
+                                Text("\(holes.count)").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(12)
+                        .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
+                    }
+                    Toggle("I have verified these dimensions against the part datasheet", isOn: $verified)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 11.5))
+                }
+                .padding(16)
+            }
+            PSDialogFooter(message: error, tone: .error) {
+                HStack(spacing: 8) {
+                    PSDialogButton(title: "Cancel", shortcut: .cancelAction) { dismiss() }
+                    PSDialogButton(title: "Save", style: .primary, shortcut: .defaultAction) { save() }
+                }
+            }
+        }
+        .frame(width: 780, height: 560)
+        .background(Color(nsColor: PSColor.panel))
+        .sheet(isPresented: $editingGraphics) {
+            FootprintArtworkEditor(graphics: Binding(
+                get: { PCBArtwork.graphics(footprint) },
+                set: { footprint.graphics = $0 }), pads: footprint.pads)
+        }
+    }
+
+    private func padHeader(_ title: String, width: CGFloat) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 9, weight: .semibold)).tracking(0.3)
+            .foregroundStyle(.secondary)
+            .frame(width: width, alignment: .leading)
+    }
+
+    private func padRow(_ i: Int) -> some View {
+        HStack(spacing: 5) {
+            TextField("Pin", text: $footprint.pads[i].number)
+                .psDialogField().frame(width: 62)
+            padNumberField($footprint.pads[i].position.x, width: 80)
+            padNumberField($footprint.pads[i].position.y, width: 80)
+            padNumberField($footprint.pads[i].width, width: 80)
+            padNumberField($footprint.pads[i].height, width: 80)
+            TextField("mm", value: Binding(
+                get: { footprint.pads[i].drill ?? 0 },
+                set: { footprint.pads[i].drill = $0 > 0 ? $0 : nil }), format: .number)
+                .psDialogField().frame(width: 80)
+            padNumberField($footprint.pads[i].angle, width: 80)
+            PSMenuField(title: footprint.pads[i].shape, width: 116) {
+                ForEach(["rect", "circle", "oval", "roundrect"], id: \.self) { shape in
+                    Button(shape) { footprint.pads[i].shape = shape }
+                }
+            }
+            PSIconButton(icon: "trash", title: "Remove pad") {
+                footprint.pads.remove(at: i)
+            }
+        }
+    }
+
+    private func padNumberField(_ value: Binding<Double>, width: CGFloat) -> some View {
+        TextField("mm", value: value, format: .number)
+            .psDialogField().frame(width: width)
+    }
+
+    private func holeDouble(_ i: Int, _ keyPath: WritableKeyPath<PCBMechanicalHole, Double>) -> Binding<Double> {
+        Binding(get: {
+            guard let holes = footprint.holes, holes.indices.contains(i) else { return 0 }
+            return holes[i][keyPath: keyPath]
+        }, set: { value in
+            guard var holes = footprint.holes, holes.indices.contains(i) else { return }
+            holes[i][keyPath: keyPath] = value
+            footprint.holes = holes
+        })
+    }
+
+    private func holeBool(_ i: Int, _ keyPath: WritableKeyPath<PCBMechanicalHole, Bool>) -> Binding<Bool> {
+        Binding(get: {
+            guard let holes = footprint.holes, holes.indices.contains(i) else { return true }
+            return holes[i][keyPath: keyPath]
+        }, set: { value in
+            guard var holes = footprint.holes, holes.indices.contains(i) else { return }
+            holes[i][keyPath: keyPath] = value
+            footprint.holes = holes
+        })
+    }
+
+    private func loadKiCad() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a .kicad_mod footprint."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            guard let definition = try KiCadImporter.importFile(url).first, !definition.pads.isEmpty else {
+                throw ComponentError.invalid("No footprint pads were found.")
+            }
+            var part = Part(.custom, x: 0, y: 0); part.definition = definition
+            let imported = PCBLayout.footprint(part)
+            footprint.pads = imported.pads
+            footprint.graphics = imported.graphics
+            footprint.holes = imported.holes
+            footprint.isModule = nil; footprint.internalConnections = nil
+            footprint.name = definition.name
+            verified = false; error = ""
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func save() {
+        guard !footprint.pads.isEmpty, footprint.pads.allSatisfy({
+            !$0.number.isEmpty && $0.width > 0 && $0.height > 0 &&
+            ($0.drill ?? 0) >= 0 && ($0.drill ?? 0) < min($0.width, $0.height) &&
+            [$0.position.x, $0.position.y, $0.width, $0.height, $0.angle].allSatisfy(\.isFinite)
+        }) else { error = "Enter valid pad dimensions and drill sizes."; return }
+        footprint.needsReview = !verified
+        onSave(footprint)
+        dismiss()
+    }
 }

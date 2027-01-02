@@ -116,15 +116,17 @@ struct PCBPreview: View {
         self.scene = scene
     }
     var body: some View {
-        VStack {
-            HStack {
-                Text("PCB 3D Preview").font(.title2.bold())
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }.padding()
+        VStack(spacing: 0) {
+            PSDialogHeader(icon: "cube",
+                           title: "PCB 3D Preview",
+                           subtitle: "Drag to orbit and scroll to zoom. Component bodies are approximate.")
+            PSHairline()
             SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
-            Text("Drag to orbit and scroll to zoom. Component bodies are approximate.")
-                .font(.caption).foregroundStyle(.secondary).padding(8)
-        }.frame(width: 800, height: 580)
+            PSDialogFooter {
+                PSDialogButton(title: "Done", style: .primary, shortcut: .defaultAction) { dismiss() }
+            }
+        }
+        .frame(width: 800, height: 600)
+        .background(Color(nsColor: PSColor.panel))
     }
 }

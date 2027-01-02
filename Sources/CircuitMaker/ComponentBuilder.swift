@@ -146,10 +146,12 @@ struct ComponentBuilder: View {
     @State private var tab = "Graphics"
     @State private var preview = "Schematic"
     @State private var message = ""
+    @State private var messageTone: PSDialogMessageTone = .neutral
     @State private var template = "Pins"
     @State private var spiceText = ""
     @State private var spiceName = ""
     @State private var terminalMap = ""
+    @State private var showSpice = false
     @Environment(\.dismiss) private var dismiss
 
     init(model: Workspace, definition: ComponentDefinition) {
@@ -160,167 +162,336 @@ struct ComponentBuilder: View {
         _terminalMap = State(initialValue: (definition.spice?.terminals ?? [:]).sorted { $0.key < $1.key }
             .map { "\($0.key)=\($0.value)" }.joined(separator: "\n"))
     }
+
     private var previewPart: Part {
         var part = Part(.custom, x: 0, y: 0)
         part.definition = definition; part.schematic = preview == "Schematic"
         return part
     }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Component Builder").font(.title2.bold())
-                Spacer()
-                Button("Import KiCad…") {
+        VStack(spacing: 0) {
+            PSDialogHeader(
+                icon: "square.stack.3d.up",
+                title: "Component Builder",
+                subtitle: "Build a local component with symbol graphics, pin mapping, behavior, and metadata."
+            ) {
+                PSDialogButton(title: "Import KiCad…", icon: "square.and.arrow.down") {
                     if let imported = model.importCAD() {
                         definition = imported; spiceText = ""; spiceName = ""; terminalMap = ""
                         message = "Imported \(imported.name)."
+                        messageTone = .success
                     }
                 }
             }
-            Picker("Editor", selection: $tab) {
-                ForEach(["Graphics", "Pin mapping", "Behavior", "Details"], id: \.self) { Text($0).tag($0) }
-            }.pickerStyle(.segmented)
-            Group {
-                switch tab {
-                case "Graphics": graphics
-                case "Pin mapping": mapping
-                case "Behavior": behavior
-                default: details
+            PSHairline()
+            VStack(alignment: .leading, spacing: 12) {
+                PSSegmented(options: [("Graphics", "Graphics"), ("Pin mapping", "Pin mapping"),
+                                      ("Behavior", "Behavior"), ("Details", "Details")],
+                            selection: $tab, height: 26, fontSize: 11.5)
+                Group {
+                    switch tab {
+                    case "Graphics": graphics
+                    case "Pin mapping": mapping
+                    case "Behavior": behavior
+                    default: details
+                    }
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-            HStack {
-                Button("Validate") { validate(publish: false) }
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Publish to Library") { validate(publish: true) }.keyboardShortcut(.defaultAction)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }.padding(18).frame(width: 760, height: 620)
+            .padding(16)
+            PSDialogFooter(message: message, tone: messageTone) {
+                HStack(spacing: 8) {
+                    PSDialogButton(title: "Validate", icon: "checkmark.circle") {
+                        validate(publish: false)
+                    }
+                    PSDialogButton(title: "Cancel", shortcut: .cancelAction) { dismiss() }
+                    PSDialogButton(title: "Publish to Library", style: .primary, shortcut: .defaultAction) {
+                        validate(publish: true)
+                    }
+                }
+            }
+        }
+        .frame(width: 800, height: 660)
+        .background(Color(nsColor: PSColor.panel))
     }
+
     private var graphics: some View {
-        VStack {
-            Picker("Preview", selection: $preview) {
-                ForEach(["Schematic", "Breadboard", "PCB footprint"], id: \.self) { Text($0).tag($0) }
-            }.pickerStyle(.segmented)
-            if preview == "PCB footprint" {
-                FootprintPreview(pads: definition.pads)
-            } else {
-                PartDrawing(part: previewPart, level: 0, levels: [:])
-                    .scaleEffect(1.5).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-            }
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Symbol graphics").font(.headline)
                 Spacer()
-                Menu("Add shape") {
+                PSSegmented(options: [("Schematic", "Schematic"), ("Breadboard", "Breadboard"),
+                                      ("PCB footprint", "PCB footprint")],
+                            selection: $preview, height: 24, fontSize: 11)
+                    .frame(width: 310)
+                Spacer()
+            }
+            ZStack {
+                RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: PSColor.canvas))
+                PSDialogPreviewGrid()
+                if preview == "PCB footprint" {
+                    FootprintPreview(pads: definition.pads)
+                } else {
+                    PartDrawing(part: previewPart, level: 0, levels: [:])
+                        .scaleEffect(2)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .stroke(Color(nsColor: PSColor.hairlineStrong), lineWidth: 0.5))
+
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Symbol graphics").font(.system(size: 11.5, weight: .semibold))
+                    Text(definition.graphics.isEmpty
+                         ? "Add a shape to draw the component body."
+                         : "\(definition.graphics.count) shape\(definition.graphics.count == 1 ? "" : "s") · points in millimeters")
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                PSToolMenu(icon: "plus", title: "Add shape") {
                     ForEach(["rect", "ellipse", "poly", "arc", "text"], id: \.self) { type in
                         Button(type.capitalized) {
                             let points = [GraphicPoint(x: -3, y: -3), GraphicPoint(x: 3, y: 3)]
                             let p = type == "arc" ? points + [GraphicPoint(x: 3, y: -3)] : points
-                            definition.graphics.append(SymbolGraphic(type: type, points: type == "text" ? [points[0]] : p, text: type == "text" ? "Text" : nil))
+                            definition.graphics.append(SymbolGraphic(type: type,
+                                                                     points: type == "text" ? [points[0]] : p,
+                                                                     text: type == "text" ? "Text" : nil))
                             preview = "Schematic"
                         }
                     }
                 }
             }
-            ScrollView {
-                ForEach(definition.graphics.indices, id: \.self) { i in
-                    HStack {
-                        Text(definition.graphics[i].type).frame(width: 60, alignment: .leading)
-                        TextField("Points x,y; x,y", text: Binding(get: {
-                            definition.graphics[i].points.map { "\($0.x),\($0.y)" }.joined(separator: "; ")
-                        }, set: { text in
-                            let points = text.split(separator: ";").compactMap { pair -> GraphicPoint? in
-                                let a = pair.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-                                return a.count == 2 ? GraphicPoint(x: a[0], y: a[1]) : nil
+            if definition.graphics.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.dashed").font(.system(size: 12)).foregroundStyle(.tertiary)
+                    Text("No symbol graphics yet. A body outline makes the component readable on schematics.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10).frame(height: 34)
+                .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
+            } else {
+                ScrollView {
+                    VStack(spacing: 5) {
+                        ForEach(definition.graphics.indices, id: \.self) { i in
+                            HStack(spacing: 6) {
+                                Text(definition.graphics[i].type.capitalized)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 64, alignment: .leading)
+                                TextField("Points x,y; x,y", text: Binding(get: {
+                                    definition.graphics[i].points.map { "\($0.x),\($0.y)" }.joined(separator: "; ")
+                                }, set: { text in
+                                    let points = text.split(separator: ";").compactMap { pair -> GraphicPoint? in
+                                        let a = pair.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                                        return a.count == 2 ? GraphicPoint(x: a[0], y: a[1]) : nil
+                                    }
+                                    if !points.isEmpty { definition.graphics[i].points = points }
+                                }))
+                                .psDialogField()
+                                if definition.graphics[i].type == "text" {
+                                    TextField("Text", text: Binding(get: { definition.graphics[i].text ?? "" },
+                                                                    set: { definition.graphics[i].text = $0 }))
+                                        .psDialogField().frame(width: 130)
+                                }
+                                PSIconButton(icon: "trash", title: "Remove shape") {
+                                    definition.graphics.remove(at: i)
+                                }
                             }
-                            if !points.isEmpty { definition.graphics[i].points = points }
-                        }))
-                        if definition.graphics[i].type == "text" {
-                            TextField("Text", text: Binding(get: { definition.graphics[i].text ?? "" }, set: { definition.graphics[i].text = $0 }))
                         }
-                        Button { definition.graphics.remove(at: i) } label: { Image(systemName: "trash") }
-                    }.textFieldStyle(.roundedBorder)
+                    }
+                    .padding(1)
                 }
-            }.frame(height: 110)
+                .frame(maxHeight: 112)
+            }
         }
     }
+
     private var mapping: some View {
-        VStack(alignment: .leading) {
+        let columns: [(String, CGFloat)] = [
+            ("Number", 58), ("Name", 156), ("Symbol X", 62), ("Symbol Y", 62),
+            ("Bread X", 62), ("Bread Y", 62), ("Angle", 54), ("Length", 60)
+        ]
+        return VStack(alignment: .leading, spacing: 8) {
             Text("Edit symbol and breadboard coordinates in millimeters. Pin numbers connect all views.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Text("Number").frame(width: 65)
-                Text("Name").frame(width: 95)
-                Text("Symbol X / Y").frame(width: 115)
-                Text("Breadboard X / Y").frame(width: 115)
-                Spacer()
-            }.font(.caption.bold())
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                    Text(column.0.uppercased())
+                        .font(.system(size: 9, weight: .semibold)).tracking(0.3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: column.1, alignment: .leading)
+                }
+                Text("ELECTRICAL").font(.system(size: 9, weight: .semibold)).tracking(0.3)
+                    .foregroundStyle(.secondary).frame(width: 112, alignment: .leading)
+                Spacer(minLength: 26)
+            }
+            PSHairline()
             ScrollView {
-                ForEach(definition.pins.indices, id: \.self) { i in
-                    HStack {
-                        TextField("No.", text: $definition.pins[i].number).frame(width: 65)
-                        TextField("Name", text: $definition.pins[i].name).frame(width: 95)
-                        TextField("X", value: $definition.pins[i].symbol.x, format: .number).frame(width: 55)
-                        TextField("Y", value: $definition.pins[i].symbol.y, format: .number).frame(width: 55)
-                        TextField("X", value: $definition.pins[i].breadboard.x, format: .number).frame(width: 55)
-                        TextField("Y", value: $definition.pins[i].breadboard.y, format: .number).frame(width: 55)
-                        TextField("Angle", value: $definition.pins[i].angle, format: .number).frame(width: 55)
-                        TextField("Length", value: $definition.pins[i].length, format: .number).frame(width: 55)
-                        Picker("Type", selection: $definition.pins[i].electrical) {
-                            ForEach(["input", "output", "bidirectional", "tri_state", "passive", "power_in", "power_out", "no_connect"], id: \.self) {
-                                Text($0).tag($0)
+                VStack(spacing: 5) {
+                    ForEach(definition.pins.indices, id: \.self) { i in
+                        HStack(spacing: 6) {
+                            TextField("No.", text: $definition.pins[i].number)
+                                .psDialogField().frame(width: 58)
+                            TextField("Name", text: $definition.pins[i].name)
+                                .psDialogField().frame(width: 156)
+                            TextField("X", value: $definition.pins[i].symbol.x, format: .number)
+                                .psDialogField().frame(width: 62)
+                            TextField("Y", value: $definition.pins[i].symbol.y, format: .number)
+                                .psDialogField().frame(width: 62)
+                            TextField("X", value: $definition.pins[i].breadboard.x, format: .number)
+                                .psDialogField().frame(width: 62)
+                            TextField("Y", value: $definition.pins[i].breadboard.y, format: .number)
+                                .psDialogField().frame(width: 62)
+                            TextField("°", value: $definition.pins[i].angle, format: .number)
+                                .psDialogField().frame(width: 54)
+                            TextField("mm", value: $definition.pins[i].length, format: .number)
+                                .psDialogField().frame(width: 60)
+                            PSMenuField(title: definition.pins[i].electrical, width: 112) {
+                                ForEach(["input", "output", "bidirectional", "tri_state", "passive",
+                                         "power_in", "power_out", "no_connect"], id: \.self) { type in
+                                    Button(type) { definition.pins[i].electrical = type }
+                                }
                             }
-                        }.labelsHidden().frame(width: 100)
-                        Button { definition.pins.remove(at: i) } label: { Image(systemName: "trash") }
-                    }.textFieldStyle(.roundedBorder)
+                            PSIconButton(icon: "trash", title: "Remove pin") {
+                                definition.pins.remove(at: i)
+                            }
+                        }
+                    }
                 }
+                .padding(1)
             }
-            Button("Add Pin") {
-                let number = (1...999).map(String.init).first { n in !definition.pins.contains { $0.number == n } } ?? UUID().uuidString
-                definition.pins.append(ComponentPin(number: number, name: "Pin " + number, electrical: "input",
-                    symbol: GraphicPoint(x: -5, y: Double(definition.pins.count) * 2.54),
-                    angle: 0, length: 2.54, breadboard: GraphicPoint(x: 0, y: Double(definition.pins.count) * 2.54)))
+            .frame(maxHeight: .infinity)
+            HStack {
+                PSDialogButton(title: "Add Pin", icon: "plus", compact: true) {
+                    let number = (1...999).map(String.init).first { n in
+                        !definition.pins.contains { $0.number == n }
+                    } ?? UUID().uuidString
+                    definition.pins.append(ComponentPin(number: number, name: "Pin " + number,
+                                                        electrical: "input",
+                                                        symbol: GraphicPoint(x: -5, y: Double(definition.pins.count) * 2.54),
+                                                        angle: 0, length: 2.54,
+                                                        breadboard: GraphicPoint(x: 0, y: Double(definition.pins.count) * 2.54)))
+                }
+                Spacer()
+                Text("\(definition.pins.count) pin\(definition.pins.count == 1 ? "" : "s")")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
             }
         }
     }
+
     private var behavior: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                Picker("Template", selection: $template) {
-                    ForEach(["Pins", "I²C", "SPI"], id: \.self) { Text($0).tag($0) }
-                }.fixedSize()
-                Button("Insert Template") {
-                    definition.script = template == "Pins" ? BehaviorTemplates.pin : template == "I²C" ? BehaviorTemplates.i2c : BehaviorTemplates.spi
+        Group {
+            if showSpice {
+                ScrollView {
+                    behaviorEditor(scrollable: true)
+                }
+            } else {
+                behaviorEditor(scrollable: false)
+            }
+        }
+    }
+
+    private func behaviorEditor(scrollable: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Template").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                PSSegmented(options: [("Pins", "Pins"), ("I²C", "I²C"), ("SPI", "SPI")],
+                            selection: $template, height: 24, fontSize: 11)
+                    .frame(width: 190)
+                PSDialogButton(title: "Insert Template", icon: "arrow.down.doc", compact: true) {
+                    definition.script = template == "Pins" ? BehaviorTemplates.pin
+                        : template == "I²C" ? BehaviorTemplates.i2c : BehaviorTemplates.spi
                 }
                 Spacer()
             }
-            Text("JavaScript onEvent(state, event, context)").font(.caption.bold())
-            TextEditor(text: $definition.script).font(.system(.body, design: .monospaced))
-                .border(.secondary.opacity(0.3))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("JavaScript behavior").font(.system(size: 11.5, weight: .semibold))
+                Text("onEvent(state, event, context)")
+                    .font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary)
+                TextEditor(text: $definition.script)
+                    .psDialogEditor()
+                    .frame(maxWidth: .infinity, minHeight: 130,
+                           maxHeight: scrollable ? 160 : .infinity)
+            }
             Text("Events are init, pin, timer, i2c and spi. Context provides drive(pin, volts), highZ(pin), readVoltage(pin), after(ms, token), i2c(address, pins) and spi(pins).")
-                .font(.caption).foregroundStyle(.secondary)
-            DisclosureGroup("SPICE DC subcircuit") {
-                VStack {
-                    TextField("Subcircuit name", text: $spiceName)
-                    TextEditor(text: $spiceText).font(.system(.body, design: .monospaced)).frame(height: 70)
-                    Text("Map each subcircuit terminal to a pin, one terminal=pin per line.").font(.caption)
-                    TextEditor(text: $terminalMap).font(.system(.body, design: .monospaced)).frame(height: 55)
+                .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            spiceDisclosure
+        }
+        .frame(maxWidth: .infinity, maxHeight: scrollable ? nil : .infinity, alignment: .topLeading)
+    }
+
+    private var spiceDisclosure: some View {
+        DisclosureGroup(isExpanded: $showSpice) {
+            VStack(alignment: .leading, spacing: 8) {
+                PSDialogFieldRow(label: "Subcircuit name", labelWidth: 125) {
+                    TextField("Name", text: $spiceName).psDialogField()
                 }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("SPICE source").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    TextEditor(text: $spiceText)
+                        .psDialogEditor()
+                        .frame(height: 62)
+                }
+                Text("Map each subcircuit terminal to a pin, one terminal=pin per line.")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                TextEditor(text: $terminalMap)
+                    .psDialogEditor()
+                    .frame(height: 48)
+            }
+            .padding(.top, 8)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform.path").font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text("SPICE DC subcircuit").font(.system(size: 11.5, weight: .semibold))
+            }
+        }
+        .padding(10)
+        .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
+    }
+
+    private var details: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                PSDialogCard(title: "Component metadata", icon: "tag") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PSDialogFieldRow(label: "Name") {
+                            TextField("Component name", text: $definition.name).psDialogField()
+                        }
+                        PSDialogFieldRow(label: "Version") {
+                            TextField("1.0.0", text: $definition.version).psDialogField().frame(width: 140)
+                            Spacer(minLength: 0)
+                        }
+                        PSDialogFieldRow(label: "Author / attribution") {
+                            TextField("Author", text: $definition.author).psDialogField()
+                        }
+                        PSDialogFieldRow(label: "Source URL or attribution") {
+                            TextField("Source", text: $definition.source).psDialogField()
+                        }
+                        PSDialogFieldRow(label: "License") {
+                            TextField("License", text: $definition.license).psDialogField()
+                        }
+                    }
+                }
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "info.circle").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Published versions are immutable. Increase the version to publish changes.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 2)
             }
         }
     }
-    private var details: some View {
-        Form {
-            TextField("Name", text: $definition.name)
-            TextField("Version", text: $definition.version)
-            TextField("Author / attribution", text: $definition.author)
-            TextField("Source URL or attribution", text: $definition.source)
-            TextField("License", text: $definition.license)
-            Text("Published versions are immutable. Increase the version to publish changes.")
-                .font(.caption).foregroundStyle(.secondary)
-        }.formStyle(.grouped)
-    }
+
     private func validate(publish: Bool) {
         do {
             var candidate = definition
@@ -349,8 +520,14 @@ struct ComponentBuilder: View {
             }
             if publish {
                 try model.publishComponent(candidate); dismiss()
-            } else { message = "Component definition is valid." }
-        } catch { message = error.localizedDescription }
+            } else {
+                message = "Component definition is valid."
+                messageTone = .success
+            }
+        } catch {
+            message = error.localizedDescription
+            messageTone = .error
+        }
     }
 }
 
@@ -358,8 +535,13 @@ struct FootprintPreview: View {
     let pads: [ComponentPad]
     var body: some View {
         GeometryReader { geometry in
-            if pads.isEmpty { Text("No footprint was included in this export.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else {
+            if pads.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "square.dashed").font(.system(size: 20, weight: .light)).foregroundStyle(.tertiary)
+                    Text("No footprint pads in this component.").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
                 Canvas { ctx, size in
                     let minX = pads.map { $0.position.x - $0.width/2 }.min() ?? 0
                     let maxX = pads.map { $0.position.x + $0.width/2 }.max() ?? 1
@@ -377,6 +559,6 @@ struct FootprintPreview: View {
                     }
                 }
             }
-        }.background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 }
