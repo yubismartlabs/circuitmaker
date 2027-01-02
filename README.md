@@ -9,11 +9,12 @@ pours, a grid autorouter, 3D preview and fabrication export. See
 [Components, schematics and PCB design](COMPONENTS_AND_PCB.md) for the
 builder, simulation, and fabrication workflows.
 
-The shell follows a Fusion Electronics-style workflow: document tabs as the
-single navigation path between workspaces, a contextual ribbon per workspace,
-a hierarchical design browser, a selection inspector and an output panel.
-A start page on launch offers a blank project, Open, recent projects, and
-ready-to-run templates.
+The shell follows a Fusion Electronics-style workflow: a single title bar with
+project controls and document tabs (the only navigation path between
+workspaces), one contextual ribbon per workspace, a hierarchical design browser,
+a selection inspector, an output panel and one shared status bar. A start page
+on launch offers a blank project, Open, recent projects and ready-to-run
+templates.
 
 ## Build
 
@@ -57,31 +58,42 @@ alongside changes to the TypeScript source.
   menu) and close a tab from its close button or **Workspace > Close Active
   Document Tab**. The Home button returns to the welcome page. A dot on the
   Library tab also shows local library updates since it was last viewed.
-- The toolbar below holds quick edit, simulation, detach, command and panel
-  controls, with no duplicate workspace switcher. **Workspace** menu
-  shortcuts (⌘1–⌘5), **Workspace > Library**, and the Command Palette (⌘K)
-  open the same document tabs. Switching workspace stays in the main window;
-  detach Schematic or PCB from the ribbon, Command Palette, or Workspace menu
-  for a separate window.
-- The contextual ribbon (⌥⌘R to show or hide) holds the commands for the active
-  workspace: placement, routing, checks, view, transfer, simulation and export.
+- The right side of the title bar holds the global utilities: the Command
+  Palette (⌘K), the panel/layout menu (show or hide browser, inspector and
+  output panels; customize the ribbon) and the ribbon collapse control. There is
+  no second quick-toolbar row. **Workspace** menu shortcuts (⌘1–⌘5),
+  **Workspace > Library**, and the Command Palette open the same document tabs.
+  Switching workspace stays in the main window; detach Schematic or PCB from the
+  ribbon, Command Palette, or Workspace menu for a separate window.
+- The contextual ribbon (⌥⌘R to show or hide) holds all workspace commands:
+  placement, routing, checking, undo/redo, view, transfer, simulation and
+  export. Command groups can be hidden with **Customize Ribbon**; workspace
+  navigation stays in the document tabs.
 - The **Design Browser** on the left is the design tree: Project, Schematics,
   PCB Layouts (layers, components and nets), Components, Libraries,
-  Manufacturing, Simulation and Firmware. Right-click rows for open, rename,
-  place, probe, visibility and inspect actions; disclosure state persists.
+  Manufacturing, Simulation and Firmware. Only Project and Schematics start
+  expanded; other sections open on demand and disclosure state persists.
+  Right-click rows for open, rename, place, probe, visibility and inspect
+  actions.
 - **Simulation is available only when the circuit contains supported
   components.** New projects are truly blank; examples and saved projects with
   built-in parts or custom components that define a script or SPICE model can
   simulate. When a circuit has no simulatable components, the Simulation
-  document tab, workspace in menus and the Command Palette, ribbon/toolbar
-  controls, browser section, bottom-panel simulation tabs and Run actions are
-  hidden or unavailable. A circuit with an unsupported component explains why
+  document tab, workspace in menus and the Command Palette, ribbon controls,
+  browser section, bottom-panel simulation tabs and Run actions are hidden or
+  unavailable. A circuit with an unsupported component explains why
   simulation is unavailable and suggests adding a script or SPICE model.
 - The inspector on the right shows properties or rules for the selection and
   workspace. The bottom output panel provides Console, ERC, DRC, Manufacturing
   and Build, plus Simulation log, Serial and Waveforms when simulation is
-  available. The status bar shows the active workspace, project, save state,
-  tool/coordinates and, when applicable, simulation state.
+  available. One status bar along the bottom shows the active workspace,
+  project, save state, a contextual tool hint or editor status, live counts and
+  simulation state. Integrated workspaces no longer add duplicate local status
+  strips; detached Schematic/PCB windows keep their own context and status bars.
+- The Library document opens with the Design Browser and Inspector panels
+  hidden by default so its own list and detail panes use the full window. Panels
+  stay available from the title bar menu and each workspace remembers its own
+  panel layout.
 
 ## Schematic → PCB synchronization
 
@@ -106,7 +118,7 @@ from the last update stay visible in the PCB workspace until the next sync.
 - Select a wire and drag its handles to adjust the route. Right-click it to
   change its color, reconnect an endpoint, restore automatic routing, or delete it.
 - Right-click components for inspection, rotation, duplication, and deletion.
-  Grid snapping can be toggled in the canvas toolbar. Use Pan or pinch to
+  Grid snapping can be toggled from the ribbon View menu. Use Pan or pinch to
   navigate and zoom.
 - Toolchain installation shows its current stage and available download
   progress in the workspace. Settings includes the installation log, cancel,

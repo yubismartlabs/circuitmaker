@@ -86,75 +86,17 @@ struct DesignCircuitWorkspace: View {
                         .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            PSHairline()
-            DesignStatusBar(model: model)
         }
         .background(Color(nsColor: PSColor.canvas))
-    }
-}
-
-struct DesignStatusBar: View {
-    @ObservedObject var model: Workspace
-    var body: some View {
-        HStack(spacing: 10) {
-            if model.mode == "Wire" {
-                Text(model.reconnect != nil ? "Click the new connection point." :
-                        model.pendingPin == nil ? "Click a pin or hole to start a wire." : "Click the destination pin or hole.")
-                    .foregroundStyle(.secondary)
-            } else if model.mode == "Interact" {
-                Text("Press buttons on the canvas. Select a potentiometer to adjust it.").foregroundStyle(.secondary)
-            } else {
-                Text("Drag components · right-click for options · Space-drag to pan · ⌘-scroll to zoom").foregroundStyle(.secondary)
-            }
-            if model.mode == "Wire" {
-                Button("Cancel") { model.cancelWire() }.buttonStyle(.plain)
-                    .font(.system(size: 10.5, weight: .medium)).foregroundStyle(PSColor.accent)
-            }
-            Spacer(minLength: 8)
-            if model.stale { Text("Code changed · rebuild to apply").foregroundStyle(.orange) }
-            Text("\(model.circuit.parts.count) parts · \(model.circuit.wires.count) wires").foregroundStyle(.secondary)
-        }
-        .font(.system(size: 10.5))
-        .padding(.horizontal, 10).frame(height: 23)
-        .background(Color(nsColor: PSColor.toolbar))
     }
 }
 
 struct DesignCircuitCanvasPanel: View {
     @ObservedObject var model: Workspace
     var body: some View {
-        VStack(spacing: 0) {
-            CircuitCanvas(model: model)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if model.mode == "Wire" {
-                HStack(spacing: 6) {
-                    Text(model.reconnect != nil ? "Click the new connection point." :
-                            model.pendingPin == nil ? "Click a pin or hole to start a wire." : "Click the destination pin or hole.")
-                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Cancel") { model.cancelWire() }.buttonStyle(.plain)
-                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(PSColor.accent)
-                }
-                .padding(.horizontal, 10).frame(height: 24)
-                .background(Color(nsColor: PSColor.panel))
-                PSHairline()
-            } else if model.circuit.wires.contains(where: { $0.id == model.selection }) {
-                Text("Drag a wire handle to adjust its route. Reconnect or recolor it in the inspector.")
-                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10).frame(height: 24)
-                    .background(Color(nsColor: PSColor.panel))
-                PSHairline()
-            } else if model.mode == "Interact" {
-                Text("Press buttons on the canvas. Select a potentiometer to adjust it.")
-                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10).frame(height: 24)
-                    .background(Color(nsColor: PSColor.panel))
-                PSHairline()
-            }
-        }
-        .background(Color(nsColor: PSColor.canvas))
+        CircuitCanvas(model: model)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: PSColor.canvas))
     }
 }
 
@@ -219,8 +161,6 @@ struct DesignInspector: View {
                     } else {
                         overviewSection
                     }
-                    PSHairline()
-                    projectSection
                 }
                 .padding(10)
             }
@@ -240,10 +180,6 @@ struct DesignInspector: View {
                 stat("Wires", "\(model.circuit.wires.count)")
                 stat("Files", "\(model.files.count)")
             }
-            HStack(spacing: 4) {
-                PSLabelButton(title: "Check", icon: "checkmark.shield") { model.checkSchematic() }
-                PSLabelButton(title: "Run", icon: "play.fill", enabled: model.canSimulate) { model.run() }
-            }
             if !model.canSimulate {
                 Text(model.simulationUnavailableReason)
                     .font(.system(size: 10)).foregroundStyle(.secondary)
@@ -256,18 +192,6 @@ struct DesignInspector: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value).font(.system(size: 14, weight: .semibold, design: .rounded))
             Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
-        }
-    }
-
-    private var projectSection: some View {
-        PSInspectorSection(title: "Project") {
-            Text(model.name).font(.system(size: 11.5, weight: .medium))
-            Text(model.folder?.path ?? "Not saved to a folder yet").font(.system(size: 10)).foregroundStyle(.secondary)
-                .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-            if !model.customComponents.isEmpty {
-                Text("\(model.customComponents.count) custom component\(model.customComponents.count == 1 ? "" : "s") in local library")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -396,8 +320,6 @@ struct SimulationWorkspaceView: View {
                         SimulationProbeOverlay(model: model).padding(12)
                     }
                 }
-                PSHairline()
-                DesignStatusBar(model: model)
             }
             .background(Color(nsColor: PSColor.canvas))
         } else {
@@ -524,18 +446,6 @@ struct SimulationInspector: View {
                             if model.stale { PSBadge(text: "Stale", color: .orange) }
                         }
                         Text(model.toolStatus).font(.system(size: 10.5)).foregroundStyle(.secondary)
-                        HStack(spacing: 4) {
-                            PSIconButton(icon: "play.fill", title: "Run",
-                                         enabled: model.canSimulate && model.state != "Compiling") { model.run() }
-                            PSIconButton(icon: model.state == "Paused" ? "play.fill" : "pause.fill",
-                                         title: model.state == "Paused" ? "Resume" : "Pause",
-                                         enabled: model.canSimulate && ["Running", "Paused"].contains(model.state)) {
-                                model.state == "Paused" ? model.resume() : model.pause()
-                            }
-                            PSIconButton(icon: "stop.fill", title: "Stop", enabled: model.state != "Stopped") { model.stop() }
-                            PSIconButton(icon: "arrow.counterclockwise", title: "Reset",
-                                         enabled: model.canSimulate) { model.run() }
-                        }
                     }
                     PSHairline()
                     levelSection

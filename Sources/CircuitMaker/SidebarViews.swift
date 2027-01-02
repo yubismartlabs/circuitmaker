@@ -536,19 +536,6 @@ private struct DesignBrowserSectionView: View {
 
     @ViewBuilder
     private var librariesContent: some View {
-        HStack(spacing: 1) {
-            PSIconButton(icon: "plus.square", title: "New Component…") { model.editComponent() }
-            PSIconButton(icon: "tray.and.arrow.down", title: "Import KiCad / SnapEDA…") {
-                if let definition = model.importCAD() { model.editComponent(definition) }
-            }
-            PSIconButton(icon: "shippingbox", title: "Import Component Package…") { model.importComponentPackage() }
-            Spacer(minLength: 0)
-            PSIconButton(icon: "books.vertical", title: "Open Library document",
-                         selected: shell.workspace == .library) {
-                model.showLibraryDocument()
-            }
-        }
-        .padding(.leading, 2)
         subheader("Built-in", trailing: "\(builtInKinds.count)")
         ForEach(builtInKinds, id: \.self) { kind in
             libraryRow(kind: kind, definition: nil, title: kind.title, subtitle: "Built-in")

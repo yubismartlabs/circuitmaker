@@ -179,12 +179,8 @@ struct SchematicWorkspaceView: View {
         if model.shell.isDetached(.schematic) {
             DetachedEditorPlaceholder(model: model, kind: .schematic)
         } else {
-            VStack(spacing: 0) {
-                SchematicCanvasPane(model: model)
-                PSHairline()
-                SchematicStatusBar(model: model)
-            }
-            .background(Color(nsColor: PSColor.canvas))
+            SchematicCanvasPane(model: model)
+                .background(Color(nsColor: PSColor.canvas))
         }
     }
 }

@@ -129,7 +129,7 @@ enum DesignDocumentKind: String, CaseIterable, Identifiable, Codable {
 enum DesignBrowserSection: String, CaseIterable, Identifiable, Codable {
     case project, schematics, pcb, components, libraries, manufacturing, simulation, firmware
 
-    static let defaultExpanded: Set<DesignBrowserSection> = [.project, .schematics, .pcb, .components]
+    static let defaultExpanded: Set<DesignBrowserSection> = [.project, .schematics]
 
     var id: String { rawValue }
     var title: String {
@@ -257,12 +257,12 @@ enum ToolbarSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .project: return "Project"
+        case .project: return "Project Controls"
         case .edit: return "Undo / Redo"
         case .simulation: return "Simulation Controls"
         case .workspace: return "Detached Editor"
         case .commands: return "Editor Commands"
-        case .view: return "Panels & Display"
+        case .view: return "View & Display"
         }
     }
 }
@@ -360,9 +360,20 @@ struct PanelLayout: Codable, Equatable {
         }
     }
 
+    /// The Library document has its own list/detail panes, so the browser and
+    /// inspector panels start hidden there; toggling them still persists as usual.
+    static func defaultLayout(for workspace: AppWorkspace) -> PanelLayout {
+        var layout = PanelLayout()
+        if workspace == .library {
+            layout.leftVisible = false
+            layout.rightVisible = false
+        }
+        return layout
+    }
+
     func layout(for workspace: AppWorkspace? = nil) -> PanelLayout {
         let ws = workspace ?? self.workspace
-        return layouts[ws.rawValue] ?? PanelLayout()
+        return layouts[ws.rawValue] ?? Self.defaultLayout(for: ws)
     }
 
     func updateLayout(_ workspace: AppWorkspace? = nil, _ mutate: (inout PanelLayout) -> Void) {

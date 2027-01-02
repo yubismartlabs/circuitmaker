@@ -73,11 +73,6 @@ struct WelcomeView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
-            Text("Native macOS ECAD")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.tertiary)
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(Color(nsColor: PSColor.well), in: Capsule())
         }
         .padding(.leading, 80)
         .padding(.trailing, 18)
@@ -180,13 +175,6 @@ struct WelcomeView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 620, alignment: .leading)
-                    HStack(spacing: 6) {
-                        WelcomeFeatureBadge(icon: AppWorkspace.design.icon, title: "Electronics")
-                        WelcomeFeatureBadge(icon: AppWorkspace.schematic.icon, title: "Schematic")
-                        WelcomeFeatureBadge(icon: AppWorkspace.pcb.icon, title: "PCB")
-                        WelcomeFeatureBadge(icon: AppWorkspace.board3D.icon, title: "3D PCB")
-                    }
-                    .padding(.top, 3)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -207,20 +195,6 @@ struct WelcomeView: View {
                     }
                 }
 
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Text("New blank projects start with an empty circuit — no Arduino Uno is added until you place one from the Library. Simulation becomes available when the circuit contains supported components.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: PSColor.panel), in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9)
-                    .stroke(Color(nsColor: PSColor.hairline), lineWidth: 0.5))
             }
             .padding(.horizontal, 32)
             .padding(.top, 28)
@@ -321,21 +295,6 @@ private struct WelcomeRecentRow: View {
     }
 }
 
-private struct WelcomeFeatureBadge: View {
-    let icon: String
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon).font(.system(size: 9.5, weight: .medium))
-            Text(title).font(.system(size: 10, weight: .medium))
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Color(nsColor: PSColor.well), in: Capsule())
-    }
-}
-
 private struct WelcomeTemplateCard: View {
     let example: Example
     let action: () -> Void
@@ -344,18 +303,14 @@ private struct WelcomeTemplateCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 11) {
-                HStack(alignment: .top) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.accentColor.opacity(0.13))
-                        Image(systemName: example.icon)
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    .frame(width: 36, height: 36)
-                    Spacer(minLength: 4)
-                    PSBadge(text: "Example", color: .secondary)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.13))
+                    Image(systemName: example.icon)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
                 }
+                .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(example.rawValue)
                         .font(.system(size: 13.5, weight: .semibold))
@@ -379,12 +334,12 @@ private struct WelcomeTemplateCard: View {
                 .foregroundStyle(Color.accentColor)
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 146, maxHeight: 146, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 132, maxHeight: 132, alignment: .topLeading)
             .background(Color(nsColor: PSColor.panelRaised), in: RoundedRectangle(cornerRadius: 11))
             .overlay(RoundedRectangle(cornerRadius: 11)
                 .stroke(hovered ? Color.accentColor.opacity(0.55) : Color(nsColor: PSColor.hairline),
                         lineWidth: hovered ? 1 : 0.5))
-            .shadow(color: Color.black.opacity(hovered ? 0.10 : 0.04), radius: hovered ? 9 : 4, x: 0, y: 3)
+            .shadow(color: Color.black.opacity(hovered ? 0.08 : 0.03), radius: hovered ? 8 : 3, x: 0, y: 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

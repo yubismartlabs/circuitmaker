@@ -297,83 +297,8 @@ private struct BoardSceneCanvas: NSViewRepresentable {
 
 // MARK: - Workspace views
 
-struct Board3DContextBar: View {
-    @ObservedObject var model: Workspace
-    var body: some View {
-        @Bindable var state = model.board3D
-        PSContextBar(spacing: 5, verticalPadding: 5) {
-                PSSectionTitle(title: "Navigate").fixedSize()
-                PSLabelButton(title: "Orbit", icon: "rotate.3d", selected: state.cameraMode == .orbit) { state.setCameraMode(.orbit) }
-                PSLabelButton(title: "Pan", icon: "hand.draw", selected: state.cameraMode == .pan) { state.setCameraMode(.pan) }
-                PSIconButton(icon: "minus.magnifyingglass", title: "Zoom out") { state.zoomOut() }
-                PSIconButton(icon: "plus.magnifyingglass", title: "Zoom in") { state.zoomIn() }
-                PSLabelButton(title: "Fit", icon: "arrow.up.left.and.arrow.down.right") { state.fit() }
-                PSIconButton(icon: "scope", title: "Focus selection", enabled: selectedID != nil) { state.focusRequest += 1 }
-                PSVDivider()
-                PSSectionTitle(title: "View").fixedSize()
-                ForEach(ECADBoardOrientation.allCases, id: \.self) { view in
-                    PSIconButton(icon: view == .iso ? "cube" : (view == .top ? "square" : "square.stack"),
-                                 title: view.rawValue, selected: state.orientation == view) {
-                        state.setOrientation(view)
-                    }
-                }
-                PSIconButton(icon: "viewfinder", title: "Orthographic projection", selected: state.orthographic) {
-                    state.orthographic.toggle(); state.resetRequest += 1
-                }
-                PSLabelButton(title: "Section", icon: "square.split.1x2", selected: state.sectionView) { state.toggleSectionView() }
-                if state.sectionView {
-                    PSToolMenu(icon: "ruler", title: String(format: "%.1f mm", state.sectionHeight)) {
-                        ForEach([1.0, 2.0, 3.0, 5.0, 8.0, 12.0], id: \.self) { height in
-                            Button(String(format: "Cut at %.1f mm", height)) { state.setSectionHeight(height) }
-                        }
-                    }
-                }
-                PSVDivider()
-                PSSectionTitle(title: "Layers").fixedSize()
-                PSIconButton(icon: "square.3.layers.3d", title: "Copper", selected: state.showCopper) { state.showCopper.toggle() }
-                PSIconButton(icon: "cpu", title: "Components", selected: state.showComponents) { state.showComponents.toggle() }
-                PSIconButton(icon: "textformat", title: "Legend / silkscreen", selected: state.showSilk) { state.showSilk.toggle() }
-                PSVDivider()
-                PSSectionTitle(title: "Mechanical").fixedSize()
-                PSLabelButton(title: "Enclosure", icon: "cube.transparent", selected: state.enclosureURL != nil) { state.chooseEnclosure() }
-                PSIconButton(icon: "xmark.circle", title: "Remove enclosure", enabled: state.enclosureURL != nil) { state.clearEnclosure() }
-                PSVDivider()
-                PSSectionTitle(title: "Export").fixedSize()
-                PSLabelButton(title: "Fabrication", icon: "square.and.arrow.up", enabled: !state.exporting) {
-                    state.requestFabrication(model: model)
-                }
-                PSLabelButton(title: "BOM", icon: "list.bullet.rectangle", enabled: !state.exporting) {
-                    state.exportFiles(fabrication: false, model: model)
-                }
-                PSToolMenu(icon: "cube", title: "3D Model") {
-                    Button("USDZ…") { state.exportModel("usdz", model: model) }
-                    Button("OBJ…") { state.exportModel("obj", model: model) }
-                }
-        }
-    }
-    private var selectedID: UUID? {
-        model.ecad.probe?.componentIDs.count == 1 ? model.ecad.probe?.componentIDs.first : nil
-    }
-}
-
 struct PSVDivider: View {
     var body: some View { Rectangle().fill(Color(nsColor: PSColor.hairline)).frame(width: 1, height: 20).padding(.horizontal, 3) }
-}
-
-struct Board3DStatusBar: View {
-    @ObservedObject var model: Workspace
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(model.board3D.status).lineLimit(1).truncationMode(.tail)
-            Spacer()
-            if model.board3D.exporting { ProgressView().controlSize(.mini) }
-            Text("\(model.ecad.document.placements.count) placed · \(model.ecad.components.count) components")
-                .foregroundStyle(.secondary)
-        }
-        .font(.system(size: 10.5))
-        .padding(.horizontal, 10).frame(height: 23)
-        .background(Color(nsColor: PSColor.toolbar))
-    }
 }
 
 struct Board3DWorkspaceView: View {
@@ -395,8 +320,6 @@ struct Board3DWorkspaceView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            PSHairline()
-            Board3DStatusBar(model: model)
         }
         .onAppear { state.rebuild(store: model.ecad, folder: model.folder) }
         .onChange(of: model.ecad.document) { _, _ in state.rebuild(store: model.ecad, folder: model.folder) }

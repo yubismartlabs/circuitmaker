@@ -12,8 +12,6 @@ struct AppShellView: View {
             VStack(spacing: 0) {
                 titleRow
                 PSHairline()
-                workspaceToolbar
-                PSHairline()
                 if model.shell.ribbonVisible {
                     ContextRibbon(model: model)
                     PSHairline()
@@ -104,15 +102,75 @@ struct AppShellView: View {
                 }
                 .padding(.vertical, 4)
             }
-            .frame(maxWidth: 680, alignment: .leading)
+            .frame(maxWidth: 620, alignment: .leading)
             addDocumentMenu
             WindowDragView()
-                .frame(minWidth: 24, maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+                .frame(minWidth: 16, maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+            titleBarActions
         }
         .padding(.leading, 78)
         .padding(.trailing, 8)
         .frame(height: 38)
         .background(Color(nsColor: PSColor.toolbar))
+    }
+
+    /// Global utilities that are not specific to a single workspace: the command
+    /// palette, panel visibility, and ribbon visibility/customization.
+    private var titleBarActions: some View {
+        let shell = model.shell
+        return HStack(spacing: 4) {
+            Button {
+                shell.paletteVisible = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11, weight: .medium))
+                    Text("Commands")
+                        .font(.system(size: 11, weight: .medium))
+                    Text("⌘K")
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 7).frame(height: 24)
+                .foregroundStyle(Color.primary.opacity(0.84))
+                .background(Color(nsColor: PSColor.well).opacity(0.75), in: RoundedRectangle(cornerRadius: 5))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Command palette (⌘K)")
+
+            PSToolMenu(icon: "rectangle.3.group", help: "Panels and layout") {
+                ForEach(PanelKind.allCases) { panel in
+                    Button {
+                        shell.togglePanel(panel)
+                    } label: {
+                        HStack {
+                            Text(shell.isPanelVisible(panel) ? "Hide \(panel.title)" : "Show \(panel.title)")
+                            Spacer()
+                            if shell.isPanelVisible(panel) {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button(shell.ribbonVisible ? "Hide Ribbon" : "Show Ribbon") { shell.toggleRibbon() }
+                Button("Customize Ribbon…") { shell.toolbarCustomizerVisible = true }
+                Button("Reset Ribbon") { shell.resetToolbar() }
+            }
+            .popover(isPresented: Binding(get: { shell.toolbarCustomizerVisible },
+                                          set: { shell.toolbarCustomizerVisible = $0 }),
+                     arrowEdge: .bottom) {
+                ToolbarCustomizer(model: model)
+            }
+
+            PSIconButton(icon: shell.ribbonVisible ? "chevron.up" : "chevron.down",
+                         title: shell.ribbonVisible ? "Collapse ribbon" : "Expand ribbon",
+                         selected: shell.ribbonVisible) {
+                shell.toggleRibbon()
+            }
+        }
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -176,244 +234,6 @@ struct AppShellView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Open a document tab")
-    }
-
-    // MARK: - Row 2: workspaces + quick tools
-
-    private var workspaceToolbar: some View {
-        let shell = model.shell
-        return HStack(spacing: 0) {
-            GeometryReader { geo in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        toolbarSections()
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.leading, 10)
-                    .padding(.trailing, 6)
-                    .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .leading)
-                }
-                .scrollIndicators(.hidden)
-            }
-            PSVHairline().frame(height: 18)
-            PSIconButton(icon: shell.ribbonVisible ? "chevron.up" : "chevron.down",
-                         title: shell.ribbonVisible ? "Collapse ribbon" : "Expand ribbon",
-                         selected: shell.ribbonVisible) {
-                shell.toggleRibbon()
-            }
-            .padding(.horizontal, 6)
-        }
-        .frame(height: 34)
-        .background(Color(nsColor: PSColor.toolbar))
-    }
-
-    @ViewBuilder
-    private func toolbarSections() -> some View {
-        let shell = model.shell
-        let visible = ToolbarSection.allCases.filter { section in
-            guard section != .project, shell.isSectionVisible(section) else { return false }
-            switch section {
-            case .simulation: return model.canSimulate
-            case .workspace: return shell.workspace.detachableEditor != nil
-            default: return true
-            }
-        }
-        if visible.isEmpty {
-            HStack(spacing: 4) {
-                Text("All toolbar sections are hidden.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                PSLabelButton(title: "Reset Toolbar", icon: "arrow.counterclockwise") { shell.resetToolbar() }
-            }
-        } else {
-            ForEach(Array(visible.enumerated()), id: \.element) { index, section in
-                if index > 0 { PSVDivider() }
-                toolbarSection(section)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func toolbarSection(_ section: ToolbarSection) -> some View {
-        switch section {
-        case .project: EmptyView()
-        case .edit: editTools
-        case .simulation: simulationTools
-        case .workspace: workspaceTools
-        case .commands: commandTools
-        case .view: viewTools
-        }
-    }
-
-    private var editTools: some View {
-        HStack(spacing: 2) {
-            PSIconButton(icon: "arrow.uturn.backward", title: "Undo (⌘Z)", enabled: model.canUndoActive) {
-                model.workspaceUndo()
-            }
-            PSIconButton(icon: "arrow.uturn.forward", title: "Redo (⇧⌘Z)", enabled: model.canRedoActive) {
-                model.workspaceRedo()
-            }
-        }
-    }
-
-    private var simulationTools: some View {
-        HStack(spacing: 2) {
-            PSIconButton(icon: "play.fill", title: "Run simulation (⇧⌘R)",
-                         enabled: model.canSimulate && model.state != "Compiling") {
-                model.run()
-            }
-            PSIconButton(icon: model.state == "Paused" ? "play.fill" : "pause.fill",
-                         title: model.state == "Paused" ? "Resume simulation" : "Pause simulation",
-                         enabled: ["Running", "Paused"].contains(model.state)) {
-                if model.state == "Paused" { model.resume() } else { model.pause() }
-            }
-            PSIconButton(icon: "stop.fill", title: "Stop simulation", enabled: model.state != "Stopped") {
-                model.stop()
-            }
-            PSIconButton(icon: "arrow.counterclockwise", title: "Reset simulation",
-                         enabled: model.canSimulate && model.state != "Compiling") {
-                model.run()
-            }
-            HStack(spacing: 5) {
-                Circle().fill(simulationColor).frame(width: 7, height: 7)
-                Text(model.state)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                if model.stale { PSBadge(text: "Code changed", color: .orange) }
-            }
-            .padding(.leading, 3)
-        }
-    }
-
-    @ViewBuilder
-    private var workspaceTools: some View {
-        let shell = model.shell
-        if let kind = shell.workspace.detachableEditor {
-            let detached = shell.isDetached(kind)
-            PSIconButton(icon: detached ? "pip.enter" : "macwindow.on.rectangle",
-                         title: detached ? "Attach \(kind.title) to workspace" : "Detach \(kind.title) to its own window",
-                         selected: detached) {
-                model.toggleDetached(kind)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var commandTools: some View {
-        switch model.shell.workspace {
-        case .design: designCommandTools
-        case .schematic: schematicCommandTools
-        case .pcb: pcbCommandTools
-        case .board3D: board3DCommandTools
-        case .simulation: simulationCommandTools
-        case .library: libraryCommandTools
-        }
-    }
-
-    private var designCommandTools: some View {
-        HStack(spacing: 2) {
-            PSLabelButton(title: "Check", icon: "checkmark.shield") { model.checkSchematic() }
-            PSLabelButton(title: "Component", icon: "square.stack.3d.up") { model.editComponent() }
-            PSIconButton(icon: "square.stack.3d.up", title: "Legacy PCB editor", selected: model.pcbMode) {
-                model.pcbMode.toggle()
-            }
-        }
-    }
-
-    private var schematicCommandTools: some View {
-        HStack(spacing: 2) {
-            PSLabelButton(title: "Select", icon: "cursorarrow", selected: model.schematic.tool == .select) {
-                model.setSchematicTool(.select)
-            }
-            PSLabelButton(title: "Wire", icon: "point.topleft.down.to.point.bottomright.curvepath",
-                          selected: model.schematic.tool == .wire) { model.setSchematicTool(.wire) }
-            PSLabelButton(title: "Label", icon: "tag", selected: model.schematic.tool == .label) {
-                model.setSchematicTool(.label)
-            }
-            PSIconButton(icon: "arrow.up.left.and.arrow.down.right", title: "Fit sheet (⌘0)") {
-                model.schematic.requestFit()
-            }
-            PSIconButton(icon: "scope", title: "Zoom to selection",
-                         enabled: !model.schematic.multiSelection.isEmpty) {
-                model.schematic.requestZoomToSelection()
-            }
-        }
-    }
-
-    private var pcbCommandTools: some View {
-        HStack(spacing: 2) {
-            PSLabelButton(title: "Route", icon: "point.topleft.down.to.point.bottomright.curvepath",
-                          selected: model.pcb.tool == .route) { model.setPCBTool(.route) }
-            PSLabelButton(title: model.pcb.autorouting ? "Routing…" : "Autoroute", icon: "wand.and.stars",
-                          enabled: !model.pcb.autorouting && !model.ecad.snapshot.airwires.isEmpty) {
-                model.pcb.autoroute(store: model.ecad)
-            }
-            PSLabelButton(title: "Rules", icon: "ruler") { model.pcb.showingRulesEditor = true }
-            PSIconButton(icon: "arrow.up.left.and.arrow.down.right", title: "Fit board (⌘0)") {
-                model.pcb.fitRequest += 1
-            }
-            PSIconButton(icon: "scope", title: "Zoom to selection",
-                         enabled: !model.pcb.effectiveSelection.isEmpty) {
-                model.pcb.zoomToSelectionRequest += 1
-            }
-        }
-    }
-
-    private var board3DCommandTools: some View {
-        HStack(spacing: 2) {
-            PSLabelButton(title: "Fit", icon: "arrow.up.left.and.arrow.down.right") { model.board3D.fit() }
-            PSLabelButton(title: "Fabrication", icon: "shippingbox", enabled: !model.board3D.exporting) {
-                model.exportManufacturingFiles(fabrication: true)
-            }
-            PSLabelButton(title: "BOM", icon: "list.bullet.rectangle", enabled: !model.board3D.exporting) {
-                model.exportManufacturingFiles(fabrication: false)
-            }
-        }
-    }
-
-    private var simulationCommandTools: some View {
-        HStack(spacing: 2) {
-            PSLabelButton(title: "Serial", icon: "cable.connector") { model.showBottomTab(.serial) }
-            PSLabelButton(title: "Sim Log", icon: "terminal") { model.showBottomTab(.simulation) }
-            PSLabelButton(title: "Waveforms", icon: "chart.xyaxis.line") { model.showBottomTab(.waveforms) }
-            PSLabelButton(title: "Schematic", icon: AppWorkspace.schematic.icon) { model.revealEditor(.schematic) }
-        }
-    }
-
-    private var libraryCommandTools: some View {
-        HStack(spacing: 2) {
-            PSLabelButton(title: "New Component", icon: "plus.square") { model.editComponent() }
-            PSLabelButton(title: "Import", icon: "tray.and.arrow.down") {
-                if let definition = model.importCAD() { model.editComponent(definition) }
-            }
-            PSIconButton(icon: "books.vertical", title: "Return to Electronics Design") {
-                model.openWorkspace(.design)
-            }
-        }
-    }
-
-    private var viewTools: some View {
-        let shell = model.shell
-        let customizerShown = shell.toolbarCustomizerVisible
-        return HStack(spacing: 2) {
-            ForEach(PanelKind.allCases) { panel in
-                PSIconButton(icon: panel.icon,
-                             title: "\(shell.isPanelVisible(panel) ? "Hide" : "Show") \(panel.title)",
-                             selected: shell.isPanelVisible(panel)) {
-                    shell.togglePanel(panel)
-                }
-            }
-            PSIconButton(icon: "command", title: "Command palette (⌘K)") { shell.paletteVisible = true }
-            PSIconButton(icon: "slider.horizontal.3", title: "Customize toolbar", selected: customizerShown) {
-                shell.toolbarCustomizerVisible.toggle()
-            }
-            .popover(isPresented: Binding(get: { customizerShown },
-                                          set: { shell.toolbarCustomizerVisible = $0 }),
-                     arrowEdge: .bottom) {
-                ToolbarCustomizer(model: model)
-            }
-        }
     }
 
     // MARK: - Workspace layout
@@ -590,6 +410,9 @@ struct AppShellView: View {
 
     // MARK: - Status bar
 
+    /// Single status bar for the whole workspace: identity and save state on the
+    /// left, contextual tool guidance in the middle, and live counts on the right.
+    /// Workspace views no longer draw their own duplicate status strips.
     private var statusBar: some View {
         let shell = model.shell
         return VStack(spacing: 0) {
@@ -603,7 +426,34 @@ struct AppShellView: View {
                     .font(.system(size: 10.5)).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
                 saveState
+                if let hint = workspaceHint {
+                    miniDivider
+                    Text(hint)
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
+                        .layoutPriority(-1)
+                }
+                if showsWireCancel {
+                    Button("Cancel") { model.cancelWire() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(PSColor.accent)
+                }
+                if model.stale {
+                    PSBadge(text: "Code changed", color: .orange)
+                }
                 Spacer(minLength: 8)
+                if let status = workspaceStatus {
+                    Text(status)
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
+                    miniDivider
+                }
+                if let summary = workspaceSummary {
+                    Text(summary)
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 if !shell.detached.isEmpty {
                     Button {
                         if let kind = shell.workspace.detachableEditor, shell.isDetached(kind) {
@@ -632,6 +482,76 @@ struct AppShellView: View {
             }
             .padding(.horizontal, 10).frame(height: 23)
             .background(Color(nsColor: PSColor.toolbar))
+        }
+    }
+
+    private var workspaceHint: String? {
+        switch model.shell.workspace {
+        case .design, .simulation:
+            if model.mode == "Wire" {
+                return model.reconnect != nil ? "Click the new connection point."
+                    : model.pendingPin == nil ? "Click a pin or hole to start a wire."
+                    : "Click the destination pin or hole."
+            }
+            if model.mode == "Interact" {
+                return "Press buttons on the canvas. Select a potentiometer to adjust it."
+            }
+            if let id = model.selection, model.circuit.wires.contains(where: { $0.id == id }) {
+                return "Drag a wire handle to adjust its route. Reconnect or recolor it in the inspector."
+            }
+            return "Drag components · right-click for options · Space-drag to pan · ⌘-scroll to zoom"
+        case .schematic:
+            let editor = model.schematic
+            if editor.tool != .select, let name = editor.pendingKind?.title ?? editor.pendingDefinition?.name {
+                return "Click to place \(name). Escape cancels."
+            }
+            return schematicToolHint(editor.tool)
+        case .pcb:
+            return model.pcb.status
+        case .board3D:
+            return model.board3D.status
+        case .library:
+            return nil
+        }
+    }
+
+    /// Transient status from the active editor, folded into the single global
+    /// status bar instead of a second workspace-local strip.
+    private var workspaceStatus: String? {
+        switch model.shell.workspace {
+        case .schematic:
+            let editor = model.schematic
+            if editor.multiSelection.count > 1 { return "\(editor.multiSelection.count) selected" }
+            return editor.status == "Ready" ? nil : editor.status
+        case .pcb:
+            return model.pcb.effectiveSelection.count > 1 ? "\(model.pcb.effectiveSelection.count) selected" : nil
+        default:
+            return nil
+        }
+    }
+
+    private var showsWireCancel: Bool {
+        let workspace = model.shell.workspace
+        return (workspace == .design || workspace == .simulation) && model.mode == "Wire"
+    }
+
+    private var workspaceSummary: String? {
+        switch model.shell.workspace {
+        case .design, .simulation:
+            return "\(model.circuit.parts.count) parts · \(model.circuit.wires.count) wires"
+        case .schematic:
+            let sheets = model.ecad.document.sheets.count
+            let components = model.ecad.components.count
+            return "\(sheets) sheet\(sheets == 1 ? "" : "s") · \(components) component\(components == 1 ? "" : "s")"
+        case .pcb:
+            let copper = model.ecad.document.traces.count + model.ecad.document.vias.count
+            let grid = String(format: "%.2f", model.pcb.gridStep)
+            return "Grid \(grid) mm · \(model.ecad.snapshot.airwires.count) unrouted · \(copper) copper"
+        case .board3D:
+            return "\(model.ecad.document.placements.count) placed · \(model.ecad.components.count) components"
+        case .library:
+            let builtIn = PartKind.allCases.filter { $0 != .custom }.count
+            return "\(builtIn) built-in · \(model.customComponents.count) local"
         }
     }
 
@@ -667,10 +587,6 @@ struct AppShellView: View {
     }
 
     // MARK: - Actions
-
-    private func openWorkspace(_ workspace: AppWorkspace) {
-        model.openWorkspace(workspace)
-    }
 
     private func openDocument(_ document: DesignDocumentKind) {
         model.openDocument(document)
@@ -755,8 +671,8 @@ struct ToolbarCustomizer: View {
     var body: some View {
         let shell = model.shell
         VStack(alignment: .leading, spacing: 9) {
-            Text("Customize Toolbar").font(.system(size: 12.5, weight: .semibold))
-            Text("Show or hide toolbar sections. Layout and panels are remembered per workspace.")
+            Text("Customize Ribbon").font(.system(size: 12.5, weight: .semibold))
+            Text("Show or hide title bar project controls and contextual ribbon command groups. Panels stay available from the title bar menu.")
                 .font(.system(size: 10.5)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 5) {
@@ -770,7 +686,7 @@ struct ToolbarCustomizer: View {
             }
             Divider()
             HStack {
-                Button("Reset Toolbar") { shell.resetToolbar() }.controlSize(.small)
+                Button("Reset Ribbon") { shell.resetToolbar() }.controlSize(.small)
                 Spacer()
                 Button("Done") { shell.toolbarCustomizerVisible = false }
                     .controlSize(.small).keyboardShortcut(.cancelAction)

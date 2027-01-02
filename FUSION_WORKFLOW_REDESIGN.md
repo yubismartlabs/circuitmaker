@@ -35,12 +35,10 @@ and manufacturing pipeline intact.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ [traffic lights]  Project ▾  Open  Save │ Document tabs: Project • Schematic  │  Row 1 (38 pt)
-│                                           PCB • 3D PCB • Library  +          │
+│ [traffic lights]  New/Open/Save │ Document tabs: Project • Schematic • PCB… +│  Row 1 (38 pt)
+│                        Commands ⌘K   Panels ▾   Ribbon collapse              │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ Edit/Simulation/Commands/View tools   Panels ⌘K   (no duplicate switcher)    │  Row 2 (34 pt)
-├──────────────────────────────────────────────────────────────────────────────┤
-│ Contextual ribbon: grouped commands for the active workspace                 │  Row 3 (54 pt, collapsible)
+│ Contextual ribbon: grouped commands for the active workspace                 │  Row 2 (48 pt, collapsible)
 ├──────────────┬───────────────────────────────────────────────┬───────────────┤
 │ Browser      │                                               │ Inspector     │
 │ (hierarchical│              Canvas / Workspace               │ (selection,   │
@@ -49,9 +47,12 @@ and manufacturing pipeline intact.
 │              │ Output panel (Console, ERC, DRC, Sim, Serial, │               │
 │              │ Waveforms, Manufacturing, Build)              │               │
 ├──────────────┴───────────────────────────────────────────────┴───────────────┤
-│ Status bar: workspace · project · save state · coordinates/tool · sim state  │
+│ Status bar: workspace · project · save state · tool hint/status · counts · sim│
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+There is no secondary quick-toolbar row. Project controls and global utilities share the title
+row with the document tabs, and workspace commands live in the one contextual ribbon.
 
 ### Document tabs
 
@@ -96,9 +97,15 @@ Simulation workspace, tab, menus, browser section, bottom-panel simulation tabs 
 - `openDocuments: [DesignDocumentKind]`, derived active document from `workspace`, and
   `openDocument`, `closeDocument`, `activateDocument` operations.
 - `ribbonVisible` for collapsing the contextual ribbon.
-- `expandedBrowserSections` for persistent design-browser disclosure state.
+- `expandedBrowserSections` for persistent design-browser disclosure state. `Project` and
+  `Schematics` start expanded; every other section starts collapsed.
 - Existing per-workspace `PanelLayout` (panel visibility/widths/tabs), toolbar section visibility,
-  command palette and customizer flags stay and keep their persistence.
+  command palette and customizer flags stay and keep their persistence. The Library workspace
+  defaults to browser and inspector hidden so its own list/detail panes use the full window.
+- One shared status bar in `AppShellView` folds workspace identity, save state, contextual tool
+  hints, editor status, live counts and simulation state together. Integrated workspaces no
+  longer render duplicate local status strips; detached Schematic/PCB windows keep their local
+  context/status bars.
 
 `AppWorkspace` adds `.library` and renames display titles: `Electronics Design`, `Schematic`,
 `PCB Layout`, `3D PCB`, `Simulation`, `Library`. `primaryWorkspaces` drives the keyboard shortcuts ⌘1–⌘5, Workspace menu commands and palette
@@ -118,39 +125,41 @@ One expandable tree (`DesignBrowserView`) replaces the tabbed sidebar:
   active schematic/PCB/3D view; actions: Show in Schematic, Show in PCB, Edit Properties…,
   Edit Footprint….
 - **Libraries** — Built-in parts and Local library; click places/adds in the active editor;
-  drag payloads unchanged; actions: New Component…, Import KiCad/SnapEDA…, Import Component
-  Package…, Edit in Builder…, Export Package…, Show Library document.
+  drag payloads unchanged; context actions: Edit in Builder…, Export Package…, Open Library
+  Document. New Component and Import live in the Library ribbon Add group (and Circuit menu /
+  Command Palette) rather than duplicating buttons in the browser section.
 - **Manufacturing** — export actions (Fabrication Files, BOM, USDZ, OBJ) and last export status.
 - **Simulation** — shown only when the circuit can simulate; live state, Run/Pause/Stop/Reset,
   simulation log and serial monitor openers.
 - **Firmware** — source files; click opens firmware/project workspace with the file selected;
   actions: Open, New Source File….
 
-Each section is a disclosure row with a persistent expansion key. Real data only.
+Each section is a disclosure row with a persistent expansion key (Project and Schematics
+expanded by default, everything else collapsed). Real data only.
 
 ## 5. Contextual Ribbon
 
-`ContextRibbon` renders grouped commands (`PSRibbonGroup`) per workspace. Quick-access
-project/edit/simulation/view controls from the previous toolbar remain available in Row 2
-(and stay governed by `ToolbarSection` customization).
+`ContextRibbon` renders grouped commands (`PSRibbonGroup`) per workspace. There is no second
+quick-toolbar row; title bar project controls and ribbon groups stay governed by
+`ToolbarSection` customization, while panels/Command Palette live in the title bar utilities.
 
-- **Electronics Design**: Firmware (New File, Build & Run), Breadboard (Place, Check, Layout
-  modes, Legacy PCB toggle), and Simulation (Run/Pause/Stop/Reset) only when the circuit can
-  simulate. Workspace navigation stays in the document tabs.
-- **Schematic**: Place (Component, Wire, Bus, Bus Entry, Junction, Net Label, Power, Ground,
-  Sheet Port, Sheet, Text), Edit (Annotate, Undo/Redo), Inspect (ERC, Rename/Rules via ERC
-  panel), View (fit/zoom/selection/grid/snap/markers), Transfer (Update PCB…, Open PCB,
-  Detach).
-- **PCB Layout**: Place (Component, Via, Route/Track, Autoroute), Draw (Copper Zone, Board
-  Outline, Keepout, Dimension), Rules (DRC, Design Rules, Routing Settings, Track width),
-  Edit (Unroute, Delete), View (fit/zoom/layers/ratsnest/grid), Transfer (Review Changes/Update
-  from Schematic, Open 3D, Detach).
-- **3D PCB**: Navigate (Orbit, Pan, Zoom In/Out/Fit), View (Section View toggle, zoom presets
-  top/bottom/iso, orthographic, copper/silkscreen), Visibility (Components), Mechanical
-  (Enclosure, Remove), Export (Fabrication, BOM, USDZ/OBJ).
+- **Electronics Design**: Firmware (New File), Circuit (Place, Check, Layout menu, Schematic
+  toggle, Tools menu with Component Builder and Legacy PCB editor), Edit (Undo/Redo), and
+  Simulation (Run/Pause/Stop/Reset) only when the circuit can simulate. Workspace navigation
+  stays in the document tabs.
+- **Schematic**: Place (Component menu with Import Current Circuit, Select, Wire, Label, More
+  tools), Inspect (ERC, Markers), Transfer (Review, Update PCB, Open PCB), Edit (Annotate,
+  Undo/Redo), View (Fit, Selection, View menu with zoom/grid/snap), Window (Detach/Attach).
+- **PCB Layout**: Place (Component menu for unplaced schematic parts), Route (Select, Route, Via, Autoroute, Draw menu), Check (DRC, Rules, Routing
+  settings, Track width), Transfer (Review, Update PCB, 3D PCB), Edit (Unroute, Delete,
+  Undo/Redo), View (Fit, Selection, active layer, Display menu), Window (Detach/Attach).
+- **3D PCB**: Navigate (Orbit, Pan, Fit, View menu with presets, projection and section view),
+  Show (Copper, Components, Silkscreen), Mechanical (Enclosure), Export (Fabrication, BOM,
+  3D Model USDZ/OBJ).
 - **Simulation**: Run (Run, Pause/Resume, Stop, Reset), Observe (Probe toggle, Waveforms,
-  Simulation Log, Serial Monitor), Design (Open Schematic, Check).
-- **Library**: Add (New Component, Import KiCad/SnapEDA, Import Package), Library actions.
+  Simulation Log, Serial Monitor). Navigation and ERC live in their own workspaces.
+- **Library**: Add (New Component, Import KiCad/SnapEDA / Component Package). No workspace
+  navigation group; document tabs remain the single navigation path.
 
 ## 6. Editing Patterns
 
@@ -198,7 +207,9 @@ New pure engine in `ECADCore/ECADSync.swift`:
 - Firmware files are reachable from the browser and open in the Electronics Design workspace
   code editor; existing compilation/flash flow is unchanged.
 - Library document workspace provides the full-width library browsing/editing experience using
-  the existing `ComponentLibrary`/`ComponentBuilder` infrastructure.
+  the existing `ComponentLibrary`/`ComponentBuilder` infrastructure. Its list/detail panes fill
+  the window because browser and inspector panels start hidden for that workspace; the panels
+  remain one menu toggle away and layouts persist per workspace.
 - Manufacturing stays driven by `ECADManufacturingExport` with the same files and warnings.
 
 ## 9. Source Changes

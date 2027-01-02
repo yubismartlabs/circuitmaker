@@ -24,39 +24,14 @@ struct LibraryWorkspaceView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            PSHairline()
-            HStack(spacing: 0) {
-                listPane
-                    .frame(width: 292)
-                PSVHairline()
-                detailPane
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+        HStack(spacing: 0) {
+            listPane
+                .frame(width: 292)
+            PSVHairline()
+            detailPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: PSColor.canvas))
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "books.vertical").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-            Text("Component Library").font(.system(size: 12, weight: .semibold))
-            Text("\(allBuiltIn.count) built-in · \(model.customComponents.count) local")
-                .font(.system(size: 10.5)).foregroundStyle(.secondary)
-            Spacer()
-            PSLabelButton(title: "New Component", icon: "plus.square") { model.editComponent() }
-            PSToolMenu(icon: "tray.and.arrow.down", title: "Import", help: "Import components") {
-                Button("KiCad / SnapEDA…") {
-                    if let definition = model.importCAD() { model.editComponent(definition) }
-                }
-                Button("Component Package…") { model.importComponentPackage() }
-            }
-        }
-        .padding(.horizontal, 10).frame(height: 34)
-        .background(Color(nsColor: PSColor.toolbar))
     }
 
     // MARK: List
@@ -433,14 +408,6 @@ struct LibraryInspector: View {
                         summaryRow("ECAD components", "\(model.ecad.components.count)")
                     }
                     PSHairline()
-                    PSInspectorSection(title: "Add & Import") {
-                        actionRow("New Component…", icon: "plus.square") { model.editComponent() }
-                        actionRow("KiCad / SnapEDA…", icon: "tray.and.arrow.down") {
-                            if let definition = model.importCAD() { model.editComponent(definition) }
-                        }
-                        actionRow("Component Package…", icon: "shippingbox") { model.importComponentPackage() }
-                    }
-                    PSHairline()
                     PSInspectorSection(title: "Local library", trailing: "\(model.customComponents.count)") {
                         if model.customComponents.isEmpty {
                             Text("No local components yet. Create one in the Component Builder or import a KiCad/SnapEDA symbol.")
@@ -485,10 +452,5 @@ struct LibraryInspector: View {
             Spacer()
             Text(value).font(.system(size: 11, weight: .medium, design: .monospaced))
         }
-    }
-
-    private func actionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        PSLabelButton(title: title, icon: icon, action: action)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

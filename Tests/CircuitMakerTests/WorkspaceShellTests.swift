@@ -39,6 +39,24 @@ final class WorkspaceShellModelTests: XCTestCase {
         XCTAssertFalse(model.toolbarCustomizerVisible)
     }
 
+    func testLibraryWorkspaceDefaultsToFocusedLayout() throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let model = WorkspaceShellModel(defaults: defaults)
+        XCTAssertTrue(model.isPanelVisible(.left))
+        XCTAssertTrue(model.isPanelVisible(.right))
+        XCTAssertFalse(model.isPanelVisible(.left, for: .library))
+        XCTAssertFalse(model.isPanelVisible(.right, for: .library))
+        XCTAssertTrue(model.isPanelVisible(.bottom, for: .library))
+
+        model.togglePanel(.left, for: .library)
+        let reloaded = WorkspaceShellModel(defaults: defaults)
+        XCTAssertTrue(reloaded.isPanelVisible(.left, for: .library))
+        XCTAssertFalse(reloaded.isPanelVisible(.right, for: .library))
+        XCTAssertTrue(reloaded.isPanelVisible(.left))
+    }
+
     func testWorkspaceLayoutsTabsAndToolbarPersistAcrossReloads() throws {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }

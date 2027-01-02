@@ -247,12 +247,8 @@ struct PCBLayoutWorkspaceView: View {
         if model.shell.isDetached(.pcb) {
             DetachedEditorPlaceholder(model: model, kind: .pcb)
         } else {
-            VStack(spacing: 0) {
-                PCBLayoutCanvasPane(model: model)
-                PSHairline()
-                PCBStatusBar(model: model)
-            }
-            .background(Color(nsColor: PSColor.boardCanvas))
+            PCBLayoutCanvasPane(model: model)
+                .background(Color(nsColor: PSColor.boardCanvas))
         }
     }
 }
